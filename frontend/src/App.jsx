@@ -114,6 +114,7 @@ export default function App() {
         )}
         {error && <div className="banner error">{error}</div>}
         <Messages messages={state.messages} tz={schedule.timeZone} />
+        {me?.looked_up && <LookedUp lookup={me.looked_up} tz={schedule.timeZone} />}
         {tab === 'now' && <Now {...ctx} />}
         {tab === 'board' && <Board {...ctx} />}
         {tab === 'rules' && <Rules />}
@@ -210,6 +211,31 @@ function Messages({ messages, tz }) {
       </button>
     </div>
   ))
+}
+
+// Transparency for "Find": tell people when an admin checked where they were.
+function LookedUp({ lookup, tz }) {
+  const key = `bargolf.lookup.${lookup.at}`
+  const [hidden, setHidden] = useState(() => localStorage.getItem(key) === 'seen')
+  useEffect(() => setHidden(localStorage.getItem(key) === 'seen'), [key])
+  if (hidden) return null
+  return (
+    <div className="message lookup" role="status">
+      <div className="grow message-text">
+        🐈 {lookup.by} checked on you at {fmtTime(new Date(lookup.at), tz)}. Herding cats! If you're OK, carry on.
+      </div>
+      <button
+        className="btn ghost small"
+        aria-label="Dismiss"
+        onClick={() => {
+          localStorage.setItem(key, 'seen')
+          setHidden(true)
+        }}
+      >
+        ✕
+      </button>
+    </div>
+  )
 }
 
 // Ticks every second, corrected for the difference between phone and server clocks.

@@ -1,8 +1,9 @@
 import { QRCodeSVG } from 'qrcode.react'
 import { useCallback, useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
+import MapLink from './MapLink.jsx'
 import ScorePad from './ScorePad.jsx'
-import { api, fmtAgo, fmtDistance, fmtTime, mapLink } from './lib.js'
+import { api, fmtAgo, fmtDistance, fmtTime } from './lib.js'
 
 const ROSTER_REFRESH_MS = 15000
 const STALE_MS = 20 * 60000
@@ -13,6 +14,7 @@ export default function Admin({ state, schedule, now, act }) {
   const [qr, setQr] = useState(null) // {title, link, note}
   const [msg, setMsg] = useState(null)
   const [editing, setEditing] = useState(null) // player id
+  const [finding, setFinding] = useState(null) // player id
 
   const loadRoster = useCallback(() => api('GET', '/admin/players').then(setRoster, (e) => setMsg(e.message)), [])
   useEffect(() => {
@@ -60,10 +62,12 @@ export default function Admin({ state, schedule, now, act }) {
                   <button className="btn small" onClick={() => setEditing(editing === p.id ? null : p.id)}>
                     Scores
                   </button>
-                  <PlayerMenu player={p} run={run} reload={loadRoster} showQr={setQr} />
+                  <PlayerMenu player={p} run={run} reload={loadRoster} showQr={setQr} find={() => setFinding(p.id)} />
                 </span>
               </div>
-              <WhereIs player={p} now={now} tz={schedule.timeZone} />
+              {finding === p.id && (
+                <FindPanel playerId={p.id} now={now} tz={schedule.timeZone} onClose={() => setFinding(null)} />
+              )}
               {editing === p.id && <ScoreEditor state={state} playerId={p.id} now={now} act={act} schedule={schedule} />}
             </li>
           ))}
@@ -96,26 +100,61 @@ export default function Admin({ state, schedule, now, act }) {
   )
 }
 
-// "Did we lose Aiden?": when their app last checked in, and where, if they opted in.
-function WhereIs({ player, now, tz }) {
-  const seen = player.last_seen
+// "Did we lose Aiden?" Only fetched when an admin opens it on purpose; the server tells the
+// player who looked them up.
+function FindPanel({ playerId, now, tz, onClose }) {
+  const [info, setInfo] = useState(null)
+  const [err, setErr] = useState(null)
+  const load = useCallback(
+    () => api('POST', `/admin/players/${playerId}/find`).then(setInfo, (e) => setErr(e.message)),
+    [playerId],
+  )
+  useEffect(() => {
+    load()
+  }, [load])
+
+  if (err) return <div className="banner error">{err}</div>
+  if (!info) return <p className="muted small">Looking…</p>
+  const seen = info.last_seen
   const stale = seen && now - new Date(seen) > STALE_MS
-  const loc = player.location
+  const loc = info.location
   return (
-    <div className="whereis tiny">
-      <span className={stale ? 'stale' : 'muted'}>
-        {seen ? `App open ${fmtAgo(seen, now)}` : 'Never opened the app'}
-      </span>
+    <div className="find">
+      <div className="find-title">🐈 Finding {info.name}</div>
+      <div className={stale ? 'stale' : ''}>
+        {seen
+          ? `App last open ${fmtAgo(seen, now)} (${fmtTime(new Date(seen), tz)})`
+          : "Hasn't opened the app yet."}
+      </div>
       {loc ? (
         <>
-          {' · '}📍 {fmtDistance(loc.dist_m)} from {loc.near_name} at {fmtTime(new Date(loc.at), tz)}{' '}
-          <a href={mapLink(loc.lat, loc.lon)} target="_blank" rel="noreferrer">
-            Map
-          </a>
+          <div>
+            📍 Last spot: <strong>{fmtDistance(loc.dist_m)} from {loc.near_name}</strong> at{' '}
+            {fmtTime(new Date(loc.at), tz)}
+          </div>
+          <MapLink
+            className="btn gold block"
+            place={{ latitude: loc.lat, longitude: loc.lon, name: `${info.name}'s last spot` }}
+          >
+            Open {info.name}'s last spot in Maps
+          </MapLink>
         </>
       ) : (
-        <span className="muted">{player.share_location ? ' · Sharing, no spot yet' : ' · Location off'}</span>
+        <div className="muted small">
+          {info.share_location
+            ? 'Sharing is on, but no spot near the course yet.'
+            : `${info.name} hasn't turned on "Find me if I get lost". Try a group message.`}
+        </div>
       )}
+      <div className="row">
+        <button className="btn small" onClick={load}>
+          Refresh
+        </button>
+        <button className="btn ghost small" onClick={onClose}>
+          Close
+        </button>
+      </div>
+      <p className="muted tiny">{info.name} will see that you checked on them.</p>
     </div>
   )
 }
@@ -250,7 +289,7 @@ function AddPlayer({ onAdded, run }) {
   )
 }
 
-function PlayerMenu({ player, run, reload, showQr }) {
+function PlayerMenu({ player, run, reload, showQr, find }) {
   const rename = () => {
     const name = prompt(`New name for ${player.name}:`, player.name)
     if (name && name.trim() !== player.name) run(() => api('PATCH', `/admin/players/${player.id}`, { name }).then(reload))
@@ -267,6 +306,15 @@ function PlayerMenu({ player, run, reload, showQr }) {
     <details className="menu">
       <summary className="btn small ghost">⋯</summary>
       <div className="menu-items">
+        <button
+          className="btn small"
+          onClick={(e) => {
+            e.currentTarget.closest('details').open = false
+            find()
+          }}
+        >
+          🐈 Find {player.name}
+        </button>
         <button className="btn small" onClick={rename}>Rename</button>
         <button className="btn small" onClick={reset}>New link</button>
       </div>

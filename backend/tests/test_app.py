@@ -162,8 +162,10 @@ def test_last_seen_and_opt_in_location(env, admin):
     sally = token_of(p["link"])
 
     def roster_entry():
-        players = call(env, "GET", "/api/admin/players", admin)[1]["players"]
-        return next(x for x in players if x["name"] == "Sally")
+        return call(env, "POST", f"/api/admin/players/{p['id']}/find", admin)[1]
+
+    roster = call(env, "GET", "/api/admin/players", admin)[1]["players"]
+    assert all("location" not in x and "last_seen" not in x for x in roster)
 
     assert roster_entry()["last_seen"] is None
     call(env, "GET", "/api/state", sally)
@@ -189,8 +191,9 @@ def test_last_seen_and_opt_in_location(env, admin):
     assert roster_entry()["location"] is None
     assert roster_entry()["share_location"] is False
 
-    # players can't see each other's locations
-    assert call(env, "GET", "/api/admin/players", sally)[0] == 403
+    # players can't look anyone up; the looked-up player is told who checked
+    assert call(env, "POST", f"/api/admin/players/{p['id']}/find", sally)[0] == 403
+    assert call(env, "GET", "/api/state", sally)[1]["me"]["looked_up"]["by"] == "Bryce"
 
 
 def test_group_messages(env, admin):

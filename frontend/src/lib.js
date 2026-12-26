@@ -147,12 +147,42 @@ export const GEOFENCE_M = 805
 export const nearestBar = (pos, holes) =>
   holes.map((h) => ({ h, d: distanceMeters(pos, h) })).sort((a, b) => a.d - b.d)[0]
 
-export const mapLink = (lat, lon) => `https://www.google.com/maps/search/?api=1&query=${lat},${lon}`
-
 export const fmtAgo = (iso, now) => {
   const mins = Math.floor((now - new Date(iso)) / 60000)
   return mins < 1 ? 'just now' : `${fmtDuration(mins * 60000)} ago`
 }
 
-export const walkingDirections = (h) =>
-  `https://www.google.com/maps/dir/?api=1&travelmode=walking&destination=${h.latitude},${h.longitude}`
+// ---- maps -------------------------------------------------------------------
+// iPhones default to Apple Maps; Android hands a geo: link to whatever map app the phone
+// uses; everything else gets Google Maps. People can switch to Google Maps on the Now tab.
+
+const MAPS_KEY = 'bargolf.maps'
+const ua = navigator.userAgent
+export const isIOS = /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1)
+export const isAndroid = /Android/.test(ua)
+export const defaultMaps = isIOS ? 'apple' : isAndroid ? 'device' : 'google'
+export const getMapsPref = () => localStorage.getItem(MAPS_KEY) || defaultMaps
+export const setMapsPref = (v) => {
+  localStorage.setItem(MAPS_KEY, v)
+  window.dispatchEvent(new Event(MAPS_KEY))
+}
+export const onMapsPref = (cb) => {
+  window.addEventListener(MAPS_KEY, cb)
+  return () => window.removeEventListener(MAPS_KEY, cb)
+}
+
+// place: {latitude, longitude, name?}. directions: walking directions instead of a pin.
+export function mapsUrl(place, directions = false) {
+  const ll = `${place.latitude},${place.longitude}`
+  const q = encodeURIComponent(place.name || ll)
+  switch (getMapsPref()) {
+    case 'apple':
+      return directions ? `https://maps.apple.com/?daddr=${ll}&dirflg=w` : `https://maps.apple.com/?ll=${ll}&q=${q}`
+    case 'device':
+      return `geo:${ll}?q=${ll}(${q})`
+    default:
+      return directions
+        ? `https://www.google.com/maps/dir/?api=1&travelmode=walking&destination=${ll}`
+        : `https://www.google.com/maps/search/?api=1&query=${ll}`
+  }
+}

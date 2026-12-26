@@ -147,7 +147,11 @@ def build_state(me: dict | None) -> dict:
         if closed:
             locks[h] = _iso(closed + timedelta(minutes=LOCK_MINUTES))
     return {
-        "me": {k: me[k] for k in ("id", "name", "is_admin", "share_location")} if me else None,
+        "me": (
+            {k: me[k] for k in ("id", "name", "is_admin", "share_location", "looked_up")}
+            if me
+            else None
+        ),
         # Group messages are for players only, not the public spectator link.
         "messages": messages[:10] if me else [],
         "now": _iso(now()),
@@ -318,7 +322,6 @@ def admin_delete_message(req: Request):
 def admin_players(req: Request):
     req.admin()
     _, players, _, _ = store().scan_all()
-    names = {h["hole"]: h["name"] for h in schedule()["holes"]}
     return {
         "players": [
             {
@@ -326,13 +329,6 @@ def admin_players(req: Request):
                 "name": p["name"],
                 "is_admin": p["is_admin"],
                 "link": req.link("join", p["token"]),
-                "last_seen": p["last_seen"],
-                "share_location": p["share_location"],
-                "location": (
-                    {**p["location"], "near_name": names.get(p["location"]["near_hole"])}
-                    if p["location"]
-                    else None
-                ),
             }
             for p in players
         ],
@@ -350,6 +346,29 @@ def admin_add_player(req: Request):
         "name": p["name"],
         "is_admin": False,
         "link": req.link("join", p["token"]),
+    }
+
+
+@route("POST", r"/api/admin/players/(?P<player_id>[a-f0-9]+)/find")
+def admin_find(req: Request, player_id: str):
+    """Last seen and (if they opted in) last location for one player. Never part of the roster:
+    an admin has to look someone up on purpose, and the player is told who checked."""
+    me = req.admin()
+    p = store().get_player(player_id)
+    if not p:
+        raise HttpError(404, "no such player")
+    if p["id"] != me["id"]:
+        store().record_lookup(p["id"], me["name"], now())
+    loc = p["location"]
+    if loc:
+        names = {h["hole"]: h["name"] for h in schedule()["holes"]}
+        loc = {**loc, "near_name": names.get(loc["near_hole"])}
+    return {
+        "id": p["id"],
+        "name": p["name"],
+        "last_seen": p["last_seen"],
+        "share_location": p["share_location"],
+        "location": loc,
     }
 
 

@@ -4,7 +4,7 @@ Items:
   pk=EVENT          sk=STATE      current_hole, started {hole: iso}, finished_at
   pk=PLAYER#<id>    sk=PROFILE    name, is_admin, token, created_at, last_seen,
                                   share_location, location {lat, lon, accuracy, at, near_hole,
-                                  dist_m}
+                                  dist_m}, looked_up {by, at}
   pk=PLAYER#<id>    sk=HOLE#07    beers, shots, waters, food, updated_at, updated_by, admin_edited
   pk=TOKEN#<token>  sk=TOKEN      kind (player|viewer), player_id
   pk=VIEWER         sk=LINK       token
@@ -177,6 +177,14 @@ class Store:
             ExpressionAttributeValues={":t": _iso(when)},
         )
 
+    def record_lookup(self, player_id: str, by: str, when: datetime) -> None:
+        """Remember the latest admin lookup so the player can be told about it."""
+        self.table.update_item(
+            Key={"pk": f"PLAYER#{player_id}", "sk": "PROFILE"},
+            UpdateExpression="SET looked_up = :l",
+            ExpressionAttributeValues={":l": {"by": by, "at": _iso(when)}},
+        )
+
     def set_sharing(self, player_id: str, enabled: bool) -> None:
         """Turning sharing off also deletes the stored location."""
         expr = "SET share_location = :e" + ("" if enabled else " REMOVE #loc")
@@ -296,6 +304,7 @@ def _player_from_item(it: dict) -> dict:
         "last_seen": it.get("last_seen"),
         "share_location": bool(it.get("share_location", False)),
         "location": _plain(it["location"]) if it.get("location") else None,
+        "looked_up": it.get("looked_up"),
     }
 
 

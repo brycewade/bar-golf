@@ -47,8 +47,8 @@ Strength doesn't matter, but beer size does:
 ## Getting separated
 
 - Admins can send everyone a message. It pops up at the top of the app.
-- Admins can see when your app was last open.
-- If you turn on **Find me if I get lost** on the Now tab, admins can also see where you last had the app open. Only your latest spot is kept, only within half a mile of a course bar, and it's deleted after the event. Turn it off anytime.
+- If someone asks "did we lose you?", an admin can look up when your app was last open. You'll see a note saying who checked.
+- If you turn on **Find me if I get lost** on the Now tab, that lookup also shows where you last had the app open. Only your latest spot is kept, only within half a mile of a course bar, and it's deleted after the event. Turn it off anytime.
 
 ## Starting late, skipping, and DNF
 

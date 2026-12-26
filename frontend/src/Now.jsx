@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import MapLink from './MapLink.jsx'
 import ScorePad from './ScorePad.jsx'
 import {
   distanceMeters,
@@ -7,7 +8,10 @@ import {
   fmtDistance,
   fmtDuration,
   fmtTime,
-  walkingDirections,
+  getMapsPref,
+  isAndroid,
+  isIOS,
+  setMapsPref,
   walkMinutes,
 } from './lib.js'
 
@@ -65,9 +69,9 @@ function TeeTime({ hole, now, tz }) {
     <section className="card hole-card">
       <div className="eyebrow">Tee time · Hole 1</div>
       <h2>{hole.name}</h2>
-      <a className="address" href={walkingDirections(hole)} target="_blank" rel="noreferrer">
+      <MapLink className="address" place={hole}>
         📍 {hole.address}
-      </a>
+      </MapLink>
       <div className="countdown ok">
         {ms >= 60000 ? (
           <>
@@ -78,6 +82,9 @@ function TeeTime({ hole, now, tz }) {
         )}
         <div className="muted small">Scheduled {fmtTime(hole.start, tz)}</div>
       </div>
+      <MapLink className="btn gold block" place={hole} directions>
+        🚶 Directions to {hole.name}
+      </MapLink>
     </section>
   )
 }
@@ -97,9 +104,9 @@ function CurrentHole({ hole, next, started, now, tz, pos }) {
         Hole {hole.hole} of 18 {hole.mealDurationMinutes ? '· 🍽️ Meal stop' : ''}
       </div>
       <h2>{hole.name}</h2>
-      <a className="address" href={walkingDirections(hole)} target="_blank" rel="noreferrer">
+      <MapLink className="address" place={hole}>
         📍 {hole.address}
-      </a>
+      </MapLink>
 
       <div className={`countdown ${level}`}>
         {level === 'late' ? (
@@ -118,6 +125,11 @@ function CurrentHole({ hole, next, started, now, tz, pos }) {
         </div>
       </div>
 
+      {next && (
+        <MapLink className="btn gold block" place={next} directions>
+          🚶 Directions to {next.name}
+        </MapLink>
+      )}
       {lateStart > 5 * 60000 && (
         <div className="muted small">This hole started {fmtDuration(lateStart)} behind schedule.</div>
       )}
@@ -159,9 +171,9 @@ function LocationCard({ gpsOn, toggleGps, sharing, toggleSharing, geo, schedule,
         {gpsOn && next && toNext > NEARBY_M && (
           <div>
             {fmtDistance(toNext)} to {next.name} · about {walkMinutes(toNext)} min walk{' '}
-            <a href={walkingDirections(next)} target="_blank" rel="noreferrer">
+            <MapLink place={next} directions>
               Directions
-            </a>
+            </MapLink>
           </div>
         )}
         {sharing && nearest.d > GEOFENCE_M && (
@@ -192,6 +204,7 @@ function LocationCard({ gpsOn, toggleGps, sharing, toggleSharing, geo, schedule,
           <Switch on={sharing} onClick={toggleSharing} label="Find me if I get lost" />
         </div>
       )}
+      <MapsChoice />
       {watching && (
         <div className="small geo-status">
           {geo.error && <span className="muted">{geo.error}</span>}
@@ -200,6 +213,31 @@ function LocationCard({ gpsOn, toggleGps, sharing, toggleSharing, geo, schedule,
         </div>
       )}
     </section>
+  )
+}
+
+// Phones get their own map app by default; offer Google Maps instead. Computers just use Google.
+function MapsChoice() {
+  const [pref, setPref] = useState(getMapsPref)
+  if (!isIOS && !isAndroid) return null
+  const choose = (v) => {
+    setMapsPref(v)
+    setPref(v)
+  }
+  const mine = isIOS ? ['apple', 'Apple Maps'] : ['device', "Phone's map app"]
+  return (
+    <div className="row between share-row">
+      <div className="small grow">
+        <strong>🗺️ Open maps in</strong>
+      </div>
+      <div className="segmented" role="radiogroup" aria-label="Map app">
+        {[mine, ['google', 'Google Maps']].map(([v, label]) => (
+          <button key={v} role="radio" aria-checked={pref === v} className={pref === v ? 'active' : ''} onClick={() => choose(v)}>
+            {label}
+          </button>
+        ))}
+      </div>
+    </div>
   )
 }
 
@@ -248,6 +286,7 @@ function ScheduleList({ schedule, current, finished, tz }) {
   return (
     <section className="card">
       <h3>The course</h3>
+      <p className="muted tiny">Tap a bar to open it in your map app.</p>
       <ol className="schedule">
         {schedule.holes.map((h) => {
           const cls = finished || h.hole < current ? 'done' : h.hole === current ? 'current' : ''
@@ -255,7 +294,9 @@ function ScheduleList({ schedule, current, finished, tz }) {
             <li key={h.hole} className={cls}>
               <span className="num">{h.hole}</span>
               <span className="grow">
-                {h.name}
+                <MapLink className="bar-link" place={h}>
+                  {h.name}
+                </MapLink>
                 {h.mealDurationMinutes ? ' 🍽️' : ''}
                 {h.reminder ? ' 🔔' : ''}
               </span>
