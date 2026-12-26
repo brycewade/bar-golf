@@ -1,0 +1,257 @@
+"""DynamoDB access. One small table holds everything (an event has ~25 players x 18 holes).
+
+Items:
+  pk=EVENT          sk=STATE      current_hole, started {hole: iso}, finished_at
+  pk=PLAYER#<id>    sk=PROFILE    name, is_admin, token, created_at
+  pk=PLAYER#<id>    sk=HOLE#07    beers, shots, waters, food, updated_at, updated_by, admin_edited
+  pk=TOKEN#<token>  sk=TOKEN      kind (player|viewer), player_id
+  pk=VIEWER         sk=LINK       token
+"""
+
+import secrets
+import uuid
+from datetime import UTC, datetime
+
+import boto3
+from botocore.exceptions import ClientError
+
+from .scoring import FIELDS, EventState
+
+
+class Conflict(Exception):
+    """A conditional write failed (stale state, negative count, ...)."""
+
+
+def now() -> datetime:
+    return datetime.now(UTC)
+
+
+def _iso(dt: datetime) -> str:
+    return dt.isoformat(timespec="seconds")
+
+
+def _new_token() -> str:
+    return secrets.token_urlsafe(18)
+
+
+class Store:
+    def __init__(self, table_name: str, session=None):
+        self.table = (session or boto3).resource("dynamodb").Table(table_name)
+        self.client = self.table.meta.client
+        self.name = table_name
+
+    # ---- reads -------------------------------------------------------------
+
+    def scan_all(self) -> tuple[EventState, list[dict], dict[str, dict[int, dict]]]:
+        items, kwargs = [], {}
+        while True:
+            page = self.table.scan(**kwargs)
+            items += page["Items"]
+            if "LastEvaluatedKey" not in page:
+                break
+            kwargs["ExclusiveStartKey"] = page["LastEvaluatedKey"]
+
+        event, players, records = EventState(), [], {}
+        for it in items:
+            pk, sk = it["pk"], it["sk"]
+            if pk == "EVENT":
+                event = _event_from_item(it)
+            elif pk.startswith("PLAYER#"):
+                pid = pk.removeprefix("PLAYER#")
+                if sk == "PROFILE":
+                    players.append(_player_from_item(it))
+                elif sk.startswith("HOLE#"):
+                    rec = {f: int(it.get(f, 0)) for f in FIELDS}
+                    rec["admin_edited"] = bool(it.get("admin_edited", False))
+                    records.setdefault(pid, {})[int(sk.removeprefix("HOLE#"))] = rec
+        players.sort(key=lambda p: p["created_at"])
+        return event, players, records
+
+    def get_event(self) -> EventState:
+        it = self.table.get_item(Key={"pk": "EVENT", "sk": "STATE"}).get("Item")
+        return _event_from_item(it) if it else EventState()
+
+    def lookup_token(self, token: str) -> dict | None:
+        if not token:
+            return None
+        it = self.table.get_item(Key={"pk": f"TOKEN#{token}", "sk": "TOKEN"}).get("Item")
+        if not it:
+            return None
+        if it["kind"] == "viewer":
+            return {"kind": "viewer"}
+        player = self.get_player(it["player_id"])
+        return {"kind": "player", "player": player} if player else None
+
+    def get_player(self, player_id: str) -> dict | None:
+        it = self.table.get_item(Key={"pk": f"PLAYER#{player_id}", "sk": "PROFILE"}).get("Item")
+        return _player_from_item(it) if it else None
+
+    # ---- players & links ---------------------------------------------------
+
+    def add_player(self, name: str, is_admin: bool = False) -> dict:
+        pid, token = uuid.uuid4().hex[:12], _new_token()
+        profile = {
+            "pk": f"PLAYER#{pid}",
+            "sk": "PROFILE",
+            "name": name,
+            "is_admin": is_admin,
+            "token": token,
+            "created_at": _iso(now()),
+        }
+        self.client.transact_write_items(
+            TransactItems=[
+                {"Put": {"TableName": self.name, "Item": profile}},
+                {"Put": {"TableName": self.name, "Item": _token_item(token, pid)}},
+            ]
+        )
+        return _player_from_item(profile)
+
+    def rename_player(self, player_id: str, name: str) -> None:
+        try:
+            self.table.update_item(
+                Key={"pk": f"PLAYER#{player_id}", "sk": "PROFILE"},
+                UpdateExpression="SET #n = :n",
+                ConditionExpression="attribute_exists(pk)",
+                ExpressionAttributeNames={"#n": "name"},
+                ExpressionAttributeValues={":n": name},
+            )
+        except ClientError as e:
+            _raise_conflict(e)
+
+    def reset_player_link(self, player_id: str) -> str:
+        player = self.get_player(player_id)
+        if not player:
+            raise Conflict("no such player")
+        token = _new_token()
+        self.client.transact_write_items(
+            TransactItems=[
+                {"Delete": {"TableName": self.name, "Key": _token_key(player["token"])}},
+                {"Put": {"TableName": self.name, "Item": _token_item(token, player_id)}},
+                {
+                    "Update": {
+                        "TableName": self.name,
+                        "Key": {"pk": f"PLAYER#{player_id}", "sk": "PROFILE"},
+                        "UpdateExpression": "SET #t = :t",
+                        "ExpressionAttributeNames": {"#t": "token"},
+                        "ExpressionAttributeValues": ({":t": token}),
+                    }
+                },
+            ]
+        )
+        return token
+
+    def viewer_token(self, reset: bool = False) -> str:
+        """The shared read-only link. Created on first use; reset replaces it."""
+        it = self.table.get_item(Key={"pk": "VIEWER", "sk": "LINK"}).get("Item")
+        if it and not reset:
+            return it["token"]
+        token = _new_token()
+        ops = [
+            {
+                "Put": {
+                    "TableName": self.name,
+                    "Item": {"pk": "VIEWER", "sk": "LINK", "token": token},
+                }
+            },
+            {"Put": {"TableName": self.name, "Item": _token_item(token, None)}},
+        ]
+        if it:
+            ops.append({"Delete": {"TableName": self.name, "Key": _token_key(it["token"])}})
+        self.client.transact_write_items(TransactItems=ops)
+        return token
+
+    # ---- scores ------------------------------------------------------------
+
+    def adjust(
+        self, player_id: str, hole: int, field: str | None, delta: int, by: str, admin_edit: bool
+    ):
+        """Check in (field None) or add delta to one count. Atomic, never below zero."""
+        names = {f"#{f}": f for f in FIELDS}
+        values = {":z": 0, ":t": _iso(now()), ":by": by}
+        sets = [f"#{f} = if_not_exists(#{f}, :z)" for f in FIELDS if f != field]
+        sets += ["updated_at = :t", "updated_by = :by"]
+        condition = None
+        if field:
+            sets.append(f"#{field} = if_not_exists(#{field}, :z) + :d")
+            values[":d"] = delta
+            if delta < 0:
+                condition = f"#{field} >= :min"
+                values[":min"] = -delta
+        if admin_edit:
+            sets.append("admin_edited = :true")
+            values[":true"] = True
+        kwargs = {
+            "Key": {"pk": f"PLAYER#{player_id}", "sk": f"HOLE#{hole:02d}"},
+            "UpdateExpression": "SET " + ", ".join(sets),
+            "ExpressionAttributeNames": names,
+            "ExpressionAttributeValues": values,
+        }
+        if condition:
+            kwargs["ConditionExpression"] = condition
+        try:
+            self.table.update_item(**kwargs)
+        except ClientError as e:
+            _raise_conflict(e)
+
+    def clear_hole(self, player_id: str, hole: int) -> None:
+        """Admin undo of a check-in: the hole goes back to 'not recorded'."""
+        self.table.delete_item(Key={"pk": f"PLAYER#{player_id}", "sk": f"HOLE#{hole:02d}"})
+
+    # ---- event -------------------------------------------------------------
+
+    def save_event(self, new: EventState) -> None:
+        """Write the event state only if nobody else moved it first (double taps, two admins).
+        new.version must be the version that was read; it is bumped on write."""
+        item = {
+            "pk": "EVENT",
+            "sk": "STATE",
+            "version": new.version + 1,
+            "current_hole": new.current_hole,
+            "started": {str(h): _iso(t) for h, t in new.started.items()},
+            "finished_at": _iso(new.finished_at) if new.finished_at else None,
+        }
+        try:
+            self.table.put_item(
+                Item=item,
+                ConditionExpression="attribute_not_exists(pk) OR version = :v",
+                ExpressionAttributeValues={":v": new.version},
+            )
+        except ClientError as e:
+            _raise_conflict(e)
+
+
+def _event_from_item(it: dict) -> EventState:
+    return EventState(
+        version=int(it.get("version", 0)),
+        current_hole=int(it.get("current_hole", 0)),
+        started={int(h): datetime.fromisoformat(t) for h, t in (it.get("started") or {}).items()},
+        finished_at=datetime.fromisoformat(it["finished_at"]) if it.get("finished_at") else None,
+    )
+
+
+def _player_from_item(it: dict) -> dict:
+    return {
+        "id": it["pk"].removeprefix("PLAYER#"),
+        "name": it["name"],
+        "is_admin": bool(it.get("is_admin", False)),
+        "token": it["token"],
+        "created_at": it["created_at"],
+    }
+
+
+def _token_key(token: str) -> dict:
+    return {"pk": f"TOKEN#{token}", "sk": "TOKEN"}
+
+
+def _token_item(token: str, player_id: str | None) -> dict:
+    item = {**_token_key(token), "kind": "player" if player_id else "viewer"}
+    if player_id:
+        item["player_id"] = player_id
+    return item
+
+
+def _raise_conflict(e: ClientError):
+    code = e.response["Error"]["Code"]
+    if code in ("ConditionalCheckFailedException", "TransactionCanceledException"):
+        raise Conflict(code) from e
+    raise e
