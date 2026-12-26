@@ -3,8 +3,7 @@
 <!--
 DRAFT: edit before Dec 30. Notes in comments like this one don't show in the app.
 Questions to settle while you're editing:
-- Does a non-alcoholic beer count as a water (+1), or is it exempt?
-- Does a mixed drink count as a beer (-1) or a shot (-2)? What about a double?
+- A double: two shots? A double mixed drink: two shots plus one mixer?
 - Does a shared pitcher count? Split how?
 - Does a bathroom break cost anything? (Traditionally, no.)
 - Are there "hazards" or bonus holes (e.g. the meal stops)?
@@ -24,8 +23,11 @@ Every hole starts at **+1**. Then:
 | --- | --- |
 | Drink a beer | **−1** |
 | Drink a shot | **−2** |
-| Drink a water or any non-alcoholic drink | **+1** (penalty) |
+| Drink a water or any non-alcoholic drink, **N.A. beer included** | **+1** (penalty) |
+| Drink a mixed drink (a shot plus a non-alcoholic mixer) | **−2 + 1 = −1** |
 | Eat food (the "sandwich trap") | **+1** (penalty) |
+
+In the app, record a mixed drink as **one shot and one water**. It works out the same as a beer.
 
 **Lowest total score wins.** There's no floor, but going too far under tends to sort itself out.
 
