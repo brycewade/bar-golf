@@ -39,6 +39,25 @@ make admins   # creates Bryce, Todd and Aiden as admins; links go to links/admin
 
 Changing the schedule or rules means editing the file and running `make deploy` again.
 
+## Rehearsal (test mode)
+
+Test mode makes hole times relative to when an admin taps **Start the round** (5 minutes per hole by default), and shows a red TEST MODE strip on every screen.
+
+```sh
+make test-schedule   # or, to move the course to where you are, shrunk to walking size:
+uv run --project backend python scripts/make_test_schedule.py --address "123 Main St, Town, IA"
+make deploy-test
+```
+
+`config/holes-test.json` is git-ignored because it may contain a home address. To run another rehearsal, tap **Undo** back to hole 0 or run `make reset`.
+
+**Before Dec 30, switch back:**
+
+```sh
+make reset    # wipes rehearsal players, scores, messages and locations; admins and their links stay
+make deploy   # real schedule; the TEST MODE strip should be gone
+```
+
 ## On the day
 
 1. Each admin opens their link from `links/admins.txt` on their phone.
