@@ -31,7 +31,6 @@ mock = mock_aws()
 mock.start()
 
 import boto3  # noqa: E402
-
 from bargolf import app  # noqa: E402
 
 app.STATIC_DIR = REPO / "frontend" / "dist"
