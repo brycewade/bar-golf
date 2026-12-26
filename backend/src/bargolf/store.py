@@ -64,7 +64,7 @@ class Store:
                     rec = {f: int(it.get(f, 0)) for f in FIELDS}
                     rec["admin_edited"] = bool(it.get("admin_edited", False))
                     records.setdefault(pid, {})[int(sk.removeprefix("HOLE#"))] = rec
-        players.sort(key=lambda p: p["created_at"])
+        players.sort(key=lambda p: p["name"].lower())
         return event, players, records
 
     def get_event(self) -> EventState:

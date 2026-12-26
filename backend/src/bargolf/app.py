@@ -111,7 +111,7 @@ class Request:
         return p
 
     def link(self, kind: str, token: str) -> str:
-        return f"https://{self.host}/{kind}/{token}"
+        return f"{os.environ.get('LINK_SCHEME', 'https')}://{self.host}/{kind}/{token}"
 
 
 @route("GET", "/api/state")
