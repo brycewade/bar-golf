@@ -21,7 +21,7 @@ os.environ.update(
     AWS_SECRET_ACCESS_KEY="local",
     TABLE_NAME="bar-golf-local",
     LINK_SCHEME="http",
-    HOLES_FILE=str(REPO / "config" / "holes.json"),
+    HOLES_FILE=str(REPO / "config" / ("holes-test.json" if "--test" in sys.argv else "holes.json")),
 )
 os.environ.pop("AWS_PROFILE", None)
 
@@ -116,6 +116,7 @@ if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     ap.add_argument("--demo", action="store_true")
     ap.add_argument("--port", type=int, default=8787)
+    ap.add_argument("--test", action="store_true", help="use config/holes-test.json")
     args = ap.parse_args()
     create_table()
     for p in seed(args.demo):

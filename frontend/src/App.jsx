@@ -75,7 +75,8 @@ export default function App() {
     [accept, fail, refresh],
   )
 
-  const schedule = useMemo(() => state && buildSchedule(state.schedule), [state?.schedule])
+  const startedAt = state?.event.started[1]
+  const schedule = useMemo(() => state && buildSchedule(state.schedule, startedAt), [state?.schedule, startedAt])
   const now = useNow(skew)
 
   // One GPS watch for both walk times (local only) and opt-in sharing with admins.
@@ -106,6 +107,11 @@ export default function App() {
   return (
     <Shell me={me}>
       <main className="content">
+        {schedule.test && (
+          <div className="test-strip">
+            🧪 TEST MODE · {schedule.test.minutesPerHole} min per hole · scores get wiped before Dec 30
+          </div>
+        )}
         {error && <div className="banner error">{error}</div>}
         <Messages messages={state.messages} tz={schedule.timeZone} />
         {tab === 'now' && <Now {...ctx} />}

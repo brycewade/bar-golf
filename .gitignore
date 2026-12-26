@@ -17,6 +17,9 @@ infra/*.tfstate.*
 infra/*.tfvars
 infra/.terraform.tfstate.lock.info
 
+# Rehearsal schedule (may contain a home address)
+config/holes-test.json
+
 # Generated sign-in links (contain tokens)
 links/
 

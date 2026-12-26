@@ -3,7 +3,7 @@
 <!--
 DRAFT: edit before Dec 30. Notes in comments like this one don't show in the app.
 Questions to settle while you're editing:
-- A double: two shots? A double mixed drink: two beers?
+- A double shot: two shots?
 - Does a shared pitcher count? Split how?
 - Does a bathroom break cost anything? (Traditionally, no.)
 - Are there "hazards" or bonus holes (e.g. the meal stops)?
@@ -22,11 +22,16 @@ Every hole starts at **+1**. Then:
 | On this hole you… | Strokes |
 | --- | --- |
 | Drink a beer **or a mixed drink** | **−1** |
+| Drink a beer **over 22 fl. oz.** | **−2** (counts as two) |
 | Drink a shot | **−2** |
 | Drink a water or any non-alcoholic drink, **N.A. beer included** | **+1** (penalty) |
 | Eat food (the "sandwich trap") | **+1** (penalty) |
 
-A mixed drink is a shot (−2) plus a non-alcoholic mixer (+1), so it scores the same as a beer. In the app, tap **Beer / mixed drink**.
+Strength doesn't matter, but beer size does:
+
+- **Any mixed drink is −1.** A Long Island Iced Tea scores the same as a rum and Coke.
+- **Any beer is −1.** An 18% ABV beer scores the same as a 3.2 beer.
+- **A beer over 22 fl. oz. is two beers.** Tap **Beer / mixed drink** twice. Plan accordingly.
 
 **Lowest total score wins.** There's no floor, but going too far under tends to sort itself out.
 

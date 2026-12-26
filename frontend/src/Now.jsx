@@ -69,7 +69,7 @@ function TeeTime({ hole, now, tz }) {
         📍 {hole.address}
       </a>
       <div className="countdown ok">
-        {ms > 0 ? (
+        {ms >= 60000 ? (
           <>
             Tee off in <strong>{fmtDuration(ms)}</strong>
           </>
@@ -182,11 +182,10 @@ function LocationCard({ gpsOn, toggleGps, sharing, toggleSharing, geo, schedule,
       {toggleSharing && (
         <div className="row between share-row">
           <div className="small grow">
-            <strong>🆘 Find me if I get lost</strong>
+            <strong>🐈 Find me if I get lost</strong>
             <div className="muted tiny">
-              {sharing
-                ? 'Admins can see where you last had the app open.'
-                : 'Lets admins see where you last had the app open.'}{' '}
+              Herding cats is hard. {sharing ? 'Admins can see' : 'Let the admins see'} where you last had the
+              app open.{' '}
               Only within ½ mile of a course bar, only your latest spot, deleted after the event.
             </div>
           </div>

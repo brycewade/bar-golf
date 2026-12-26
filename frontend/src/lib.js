@@ -79,7 +79,19 @@ function zoned(dateStr, timeStr, timeZone) {
 
 // Adds .start and .end (Date) to every hole. A start time earlier than the one before it
 // is taken to be after midnight.
-export function buildSchedule(schedule) {
+// Test mode (schedule.test = {minutesPerHole}): times are relative to when an admin actually
+// started the round, so a full rehearsal can run at any time of day.
+export function buildSchedule(schedule, startedAt) {
+  if (schedule.test) {
+    const step = schedule.test.minutesPerHole * 60000
+    const anchor = startedAt ? new Date(startedAt).getTime() : Date.now()
+    const holes = schedule.holes.map((h, i) => ({
+      ...h,
+      start: new Date(anchor + i * step),
+      end: new Date(anchor + (i + 1) * step),
+    }))
+    return { ...schedule, holes, finish: holes[holes.length - 1].end }
+  }
   const { eventDate, timeZone, finishLocal } = schedule
   let dayShift = 0
   let prev = null

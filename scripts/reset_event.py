@@ -1,0 +1,82 @@
+"""Wipe rehearsal data before the real event.
+
+Deletes the round state, every score, every group message and every non-admin player
+(and their links). Admins keep their links, but their last-seen time and location are
+cleared and sharing is turned off. The spectator link is kept.
+
+    uv run --project backend python scripts/reset_event.py
+"""
+
+import json
+import subprocess
+from pathlib import Path
+
+import boto3
+
+REPO = Path(__file__).resolve().parents[1]
+
+
+def main():
+    out = subprocess.run(
+        ["terraform", f"-chdir={REPO / 'infra'}", "output", "-raw", "table_name"],
+        check=True,
+        capture_output=True,
+        text=True,
+    ).stdout.strip()
+    table = (
+        boto3.Session(profile_name="cytben", region_name="us-east-1")
+        .resource("dynamodb")
+        .Table(out)
+    )
+
+    items, kwargs = [], {}
+    while True:
+        page = table.scan(**kwargs)
+        items += page["Items"]
+        if "LastEvaluatedKey" not in page:
+            break
+        kwargs["ExclusiveStartKey"] = page["LastEvaluatedKey"]
+
+    profiles = {i["pk"]: i for i in items if i["sk"] == "PROFILE"}
+    admin_pks = {pk for pk, p in profiles.items() if p.get("is_admin")}
+    admin_ids = {pk.removeprefix("PLAYER#") for pk in admin_pks}
+
+    def is_rehearsal_data(i: dict) -> bool:
+        pk, sk = i["pk"], i["sk"]
+        if pk in ("EVENT", "MSG") or sk.startswith("HOLE#"):
+            return True  # round state, messages, every score
+        if sk == "PROFILE":
+            return pk not in admin_pks  # non-admin players
+        if pk.startswith("TOKEN#") and i.get("kind") == "player":
+            return i["player_id"] not in admin_ids  # their sign-in links
+        return False
+
+    doomed = [i for i in items if is_rehearsal_data(i)]
+
+    players = sorted(p["name"] for pk, p in profiles.items() if pk not in admin_pks)
+    admins = sorted(profiles[pk]["name"] for pk in admin_pks)
+    holes = sum(1 for i in doomed if i["sk"].startswith("HOLE#"))
+    msgs = sum(1 for i in doomed if i["pk"] == "MSG")
+    print(f"Table {out}:")
+    print(f"  delete {len(players)} players: {', '.join(players) or '-'}")
+    print(f"  delete {holes} hole scores, {msgs} messages, and the round state")
+    print(f"  keep admins: {', '.join(admins)} (clear last seen and location)")
+    if input('Type "reset" to continue: ').strip() != "reset":
+        print("Cancelled.")
+        return
+
+    with table.batch_writer() as batch:
+        for i in doomed:
+            batch.delete_item(Key={"pk": i["pk"], "sk": i["sk"]})
+    for pk in admin_pks:
+        table.update_item(
+            Key={"pk": pk, "sk": "PROFILE"},
+            UpdateExpression="SET share_location = :f REMOVE #loc, last_seen",
+            ExpressionAttributeNames={"#loc": "location"},
+            ExpressionAttributeValues={":f": False},
+        )
+    print(json.dumps({"deleted": len(doomed), "admins_kept": len(admin_pks)}))
+
+
+if __name__ == "__main__":
+    main()
