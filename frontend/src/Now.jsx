@@ -1,23 +1,11 @@
 import { useEffect, useState } from 'react'
 import MapLink from './MapLink.jsx'
 import ScorePad from './ScorePad.jsx'
-import {
-  distanceMeters,
-  GEOFENCE_M,
-  nearestBar,
-  fmtDistance,
-  fmtDuration,
-  fmtTime,
-  getMapsPref,
-  isAndroid,
-  isIOS,
-  setMapsPref,
-  walkMinutes,
-} from './lib.js'
+import { distanceMeters, fmtDistance, fmtDuration, fmtTime, walkMinutes } from './lib.js'
 
 const NEARBY_M = 60
 
-export default function Now({ state, schedule, me, now, act, geo, gpsOn, toggleGps, toggleSharing }) {
+export default function Now({ state, schedule, me, now, act, geo }) {
   const { event } = state
   const tz = schedule.timeZone
   const current = event.current_hole
@@ -46,17 +34,11 @@ export default function Now({ state, schedule, me, now, act, geo, gpsOn, toggleG
         />
       )}
 
-      <LocationCard
-        gpsOn={gpsOn}
-        toggleGps={toggleGps}
-        sharing={!!me?.share_location}
-        toggleSharing={me ? toggleSharing : null}
-        geo={geo}
-        schedule={schedule}
-        next={current >= 1 ? next : hole}
-      />
+      {me && current >= 1 && !event.finished_at && (
+        <MyScore state={state} me={me} now={now} act={act} schedule={schedule} />
+      )}
 
-      {me && current >= 1 && <MyScore state={state} me={me} now={now} act={act} schedule={schedule} />}
+      {current >= 1 && !event.finished_at && hole.reminder && <Reminder reminder={hole.reminder} />}
 
       <ScheduleList schedule={schedule} current={current} finished={!!event.finished_at} tz={tz} />
     </>
@@ -125,6 +107,7 @@ function CurrentHole({ hole, next, started, now, tz, pos }) {
         </div>
       </div>
 
+      {pos && next && <WhereAmI pos={pos} next={next} />}
       {next && (
         <MapLink className="btn gold block" place={next} directions>
           🚶 Directions to {next.name}
@@ -133,14 +116,22 @@ function CurrentHole({ hole, next, started, now, tz, pos }) {
       {lateStart > 5 * 60000 && (
         <div className="muted small">This hole started {fmtDuration(lateStart)} behind schedule.</div>
       )}
-      {hole.reminder && <Reminder reminder={hole.reminder} />}
     </section>
+  )
+}
+
+function WhereAmI({ pos, next }) {
+  const d = distanceMeters(pos, next)
+  return (
+    <div className="small where-am-i">
+      📍 {d <= NEARBY_M ? `You're at ${next.name}.` : `${fmtDistance(d)} from ${next.name}`}
+    </div>
   )
 }
 
 function Reminder({ reminder }) {
   return (
-    <div className="reminder">
+    <div className="reminder card">
       <div>
         🔔 <strong>Reminder:</strong> {reminder.text}
       </div>
@@ -152,104 +143,6 @@ function Reminder({ reminder }) {
         ))}
       </div>
     </div>
-  )
-}
-
-function LocationCard({ gpsOn, toggleGps, sharing, toggleSharing, geo, schedule, next }) {
-  const watching = gpsOn || sharing
-  let status = null
-  if (watching && geo.pos) {
-    const nearest = nearestBar(geo.pos, schedule.holes)
-    const toNext = next && distanceMeters(geo.pos, next)
-    status = (
-      <>
-        {nearest.d <= NEARBY_M && (
-          <div>
-            You're at <strong>{nearest.h.name}</strong>.
-          </div>
-        )}
-        {gpsOn && next && toNext > NEARBY_M && (
-          <div>
-            {fmtDistance(toNext)} to {next.name} · about {walkMinutes(toNext)} min walk{' '}
-            <MapLink place={next} directions>
-              Directions
-            </MapLink>
-          </div>
-        )}
-        {sharing && nearest.d > GEOFENCE_M && (
-          <div className="muted">You're outside the course area, so nothing is being shared.</div>
-        )}
-      </>
-    )
-  }
-  return (
-    <section className="card slim">
-      <div className="row between">
-        <div className="small grow">
-          <strong>📍 Walk times from my location</strong>
-          <div className="muted tiny">Uses GPS for walk times from where you are.</div>
-        </div>
-        <Switch on={gpsOn} onClick={toggleGps} label="Walk times from my location" />
-      </div>
-      {toggleSharing && (
-        <div className="row between share-row">
-          <div className="small grow">
-            <strong>🐈 Find me if I get lost</strong>
-            <div className="muted tiny">
-              Herding cats is hard. {sharing ? 'Admins can see' : 'Let the admins see'} where you last had the
-              app open.{' '}
-              Only within ½ mile of a course bar, only your latest spot, deleted after the event. If an admin checks on you, you'll get a note saying who.
-            </div>
-          </div>
-          <Switch on={sharing} onClick={toggleSharing} label="Find me if I get lost" />
-        </div>
-      )}
-      <MapsChoice />
-      {watching && (
-        <div className="small geo-status">
-          {geo.error && <span className="muted">{geo.error}</span>}
-          {!geo.pos && !geo.error && <span className="muted">Finding you…</span>}
-          {status}
-        </div>
-      )}
-    </section>
-  )
-}
-
-// Phones get their own map app by default; offer Google Maps instead. Computers just use Google.
-function MapsChoice() {
-  const [pref, setPref] = useState(getMapsPref)
-  if (!isIOS && !isAndroid) return null
-  const choose = (v) => {
-    setMapsPref(v)
-    setPref(v)
-  }
-  const mine = isIOS ? ['apple', 'Apple Maps'] : ['device', "Phone's map app"]
-  return (
-    <div className="row between share-row">
-      <div className="small grow">
-        <strong>🗺️ Open maps in</strong>
-      </div>
-      <div className="segmented" role="radiogroup" aria-label="Map app">
-        {[mine, ['google', 'Google Maps']].map(([v, label]) => (
-          <button key={v} role="radio" aria-checked={pref === v} className={pref === v ? 'active' : ''} onClick={() => choose(v)}>
-            {label}
-          </button>
-        ))}
-      </div>
-    </div>
-  )
-}
-
-// An on/off switch that shows its state, not an action, so "on" can't be misread.
-function Switch({ on, onClick, label }) {
-  return (
-    <button type="button" role="switch" aria-checked={on} aria-label={label} className="switch-wrap" onClick={onClick}>
-      <span className={`switch ${on ? 'on' : ''}`}>
-        <span className="knob" />
-      </span>
-      <span className={`switch-text ${on ? 'on' : ''}`}>{on ? 'On' : 'Off'}</span>
-    </button>
   )
 }
 

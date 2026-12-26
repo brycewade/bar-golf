@@ -3,6 +3,7 @@ import Admin from './Admin.jsx'
 import Board from './Board.jsx'
 import Now from './Now.jsx'
 import Rules from './Rules.jsx'
+import Settings from './Settings.jsx'
 import {
   api,
   ApiError,
@@ -21,11 +22,13 @@ const DISMISSED_KEY = 'bargolf.dismissed'
 const REPORT_EVERY_MS = 60000
 const REPORT_MOVED_M = 50
 
-export default function App() {
+export default function App({ signedInVia }) {
   const [state, setState] = useState(null)
   const [error, setError] = useState(null)
   const [signedOut, setSignedOut] = useState(!getToken())
-  const [tab, setTab] = useState('now')
+  // A fresh sign-in from a player's QR code lands on Settings to set up location and maps.
+  const [tab, setTab] = useState(signedInVia === 'join' ? 'settings' : 'now')
+  const [welcome, setWelcome] = useState(signedInVia === 'join')
   const skew = useRef(0) // server clock minus phone clock
 
   const accept = useCallback((data) => {
@@ -100,6 +103,7 @@ export default function App() {
     ['now', 'Now', '⛳'],
     ['board', 'Board', '🏆'],
     ['rules', 'Rules', '📜'],
+    ...(me ? [['settings', 'Settings', '⚙️']] : []),
     ...(me?.is_admin ? [['admin', 'Admin', '🔑']] : []),
   ]
   const ctx = { state, schedule, me, now, act, geo, gpsOn, toggleGps, toggleSharing }
@@ -118,6 +122,16 @@ export default function App() {
         {tab === 'now' && <Now {...ctx} />}
         {tab === 'board' && <Board {...ctx} />}
         {tab === 'rules' && <Rules />}
+        {tab === 'settings' && me && (
+          <Settings
+            {...ctx}
+            welcome={welcome}
+            goNow={() => {
+              setWelcome(false)
+              setTab('now')
+            }}
+          />
+        )}
         {tab === 'admin' && me?.is_admin && <Admin {...ctx} />}
       </main>
       <nav className="tabbar">

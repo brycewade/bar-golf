@@ -7,12 +7,13 @@ export const clearToken = () => localStorage.removeItem(TOKEN_KEY)
 
 // Sign-in links look like /join/<token> (player) or /view/<token> (read-only).
 // Save the token, then drop it from the address bar so it isn't shared by accident.
+// Returns 'join', 'view' or null so the app can welcome a fresh sign-in.
 export function captureTokenFromUrl() {
   const m = location.pathname.match(/^\/(join|view)\/([\w-]+)$/)
-  if (m) {
-    localStorage.setItem(TOKEN_KEY, m[2])
-    history.replaceState(null, '', '/')
-  }
+  if (!m) return null
+  localStorage.setItem(TOKEN_KEY, m[2])
+  history.replaceState(null, '', '/')
+  return m[1]
 }
 
 export class ApiError extends Error {

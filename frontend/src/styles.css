@@ -867,3 +867,10 @@ textarea {
   color: var(--warn);
   font-weight: 700;
 }
+
+.where-am-i {
+  margin-top: 0.5rem;
+}
+.reminder.card {
+  margin-top: 0;
+}
