@@ -85,7 +85,19 @@
       "note": "Wednesday bar opening is 15:00.",
       "latitude": 41.65603,
       "longitude": -91.53052,
-      "geocodeMatch": "441 S Gilbert St, Iowa City, IA 52240-4918, United States (PointAddress)",
+      "geocodeMatch": "441 S Gilbert St, Iowa City, IA 52240-4918, United States (PointAddress)"
+    },
+    {
+      "hole": 8,
+      "shorthand": "DCs",
+      "name": "DC's Sports Bar",
+      "address": "124 S Dubuque St, Iowa City, IA 52240",
+      "startTimeLocal": "16:55",
+      "sourceUrl": "https://dcsiowacity.com/",
+      "note": "Wednesday opening is 14:00.",
+      "latitude": 41.65931,
+      "longitude": -91.53282,
+      "geocodeMatch": "124 S Dubuque St, Iowa City, IA 52240-4009, United States (PointAddress)",
       "reminder": {
         "text": "Call The Airliner to pre-order pizzas for dinner at hole 10 (18:00). They take group orders by phone; there is no online ordering.",
         "links": [
@@ -100,18 +112,6 @@
         ],
         "sourceUrl": "https://theairlinerbar.com/"
       }
-    },
-    {
-      "hole": 8,
-      "shorthand": "DCs",
-      "name": "DC's Sports Bar",
-      "address": "124 S Dubuque St, Iowa City, IA 52240",
-      "startTimeLocal": "16:55",
-      "sourceUrl": "https://dcsiowacity.com/",
-      "note": "Wednesday opening is 14:00.",
-      "latitude": 41.65931,
-      "longitude": -91.53282,
-      "geocodeMatch": "124 S Dubuque St, Iowa City, IA 52240-4009, United States (PointAddress)"
     },
     {
       "hole": 9,
