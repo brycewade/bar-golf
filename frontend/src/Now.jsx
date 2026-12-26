@@ -93,18 +93,30 @@ function CurrentHole({ hole, next, started, now, tz, pos }) {
       <div className={`countdown ${level}`}>
         {level === 'late' ? (
           <>
-            ⚠️ <strong>Behind by {fmtDuration(ms)}</strong>, {next ? 'time to move!' : 'last call!'}
+            {next ? (
+              <>
+                ⚠️ <strong>You should have left by now!</strong>
+                <div className="small">
+                  Next up: {next.name} at {fmtTime(next.start, tz)}
+                </div>
+              </>
+            ) : (
+              <>
+                ⏰ <strong>Scoring closes now!</strong>
+                <div className="small">Get your hole 18 score in. No need to leave.</div>
+              </>
+            )}
           </>
         ) : (
           <>
-            {next ? 'Leave' : 'Round ends'} in <strong>{fmtDuration(ms)}</strong>
+            {next ? 'Leave' : 'Scoring closes'} in <strong>{fmtDuration(ms)}</strong>
+            <div className="small">
+              {next
+                ? `Leave by ${fmtTime(leaveBy, tz)} · ${walk} min walk to ${next.name} (${fmtTime(next.start, tz)})`
+                : `Record your hole 18 score by ${fmtTime(hole.end, tz)}. No need to leave!`}
+            </div>
           </>
         )}
-        <div className="small">
-          {next
-            ? `Leave by ${fmtTime(leaveBy, tz)} · ${walk} min walk to ${next.name} (${fmtTime(next.start, tz)})`
-            : `Finish by ${fmtTime(hole.end, tz)}`}
-        </div>
       </div>
 
       {pos && next && <WhereAmI pos={pos} next={next} />}
