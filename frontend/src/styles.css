@@ -837,6 +837,15 @@ textarea {
 .message.lookup .message-text {
   font-size: 0.95rem;
 }
+.link-btn {
+  background: none;
+  border: 0;
+  padding: 0;
+  font: inherit;
+  color: var(--gold);
+  text-decoration: underline;
+  cursor: pointer;
+}
 .segmented {
   display: flex;
   border: 1px solid var(--line);

@@ -47,8 +47,9 @@ Strength doesn't matter, but beer size does:
 ## Getting separated
 
 - Admins can send everyone a message. It pops up at the top of the app.
-- If someone asks "did we lose you?", an admin can look up when your app was last open. You'll see a note saying who checked.
+- If someone asks "did we lose you?", an admin can look up when your app was last open. You'll get a privacy notice saying who checked and whether your location was shared.
 - If you turn on **Find me if I get lost** on the Settings tab, that lookup also shows where you last had the app open. Only your latest spot is kept, only within half a mile of a course bar, and it's deleted after the event. Turn it off anytime.
+- Done golfing? Tap **Log out** on the Settings tab. That also turns off Find me.
 
 ## Starting late, skipping, and DNF
 

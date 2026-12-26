@@ -85,7 +85,7 @@ export default function App({ signedInVia }) {
   // One GPS watch for both walk times (local only) and opt-in sharing with admins.
   const [gpsOn, setGpsOn] = useState(() => localStorage.getItem(GPS_KEY) === 'on')
   const sharing = !!state?.me?.share_location
-  const geo = useGeo(gpsOn || sharing)
+  const geo = useGeo(!signedOut && (gpsOn || sharing))
   useLocationReporter(geo.pos, sharing, schedule)
 
   const toggleGps = () => {
@@ -94,6 +94,18 @@ export default function App({ signedInVia }) {
   }
   const toggleSharing = () =>
     act('PUT', '/me/sharing', { enabled: !sharing }).catch(() => {})
+
+  // Logging out forgets this phone's link and, if Find me is on, turns it off (which deletes
+  // the stored spot), since the app won't be sending any more updates.
+  const logout = () => {
+    if (!window.confirm("Log out? To sign back in you'll need your QR code or a new link from an admin.")) return
+    const off = sharing ? api('PUT', '/me/sharing', { enabled: false }).catch(() => {}) : Promise.resolve()
+    off.then(() => {
+      clearToken()
+      setState(null)
+      setSignedOut(true)
+    })
+  }
 
   if (signedOut) return <SignedOut />
   if (!state) return <Shell><p className="muted center pad">{error || 'Loading…'}</p></Shell>
@@ -106,7 +118,7 @@ export default function App({ signedInVia }) {
     ...(me ? [['settings', 'Settings', '⚙️']] : []),
     ...(me?.is_admin ? [['admin', 'Admin', '🔑']] : []),
   ]
-  const ctx = { state, schedule, me, now, act, geo, gpsOn, toggleGps, toggleSharing }
+  const ctx = { state, schedule, me, now, act, geo, gpsOn, toggleGps, toggleSharing, logout }
 
   return (
     <Shell me={me}>
@@ -118,7 +130,7 @@ export default function App({ signedInVia }) {
         )}
         {error && <div className="banner error">{error}</div>}
         <Messages messages={state.messages} tz={schedule.timeZone} />
-        {me?.looked_up && <LookedUp lookup={me.looked_up} tz={schedule.timeZone} />}
+        {me?.looked_up && <LookedUp lookup={me.looked_up} tz={schedule.timeZone} logout={logout} />}
         {tab === 'now' && <Now {...ctx} />}
         {tab === 'board' && <Board {...ctx} />}
         {tab === 'rules' && <Rules />}
@@ -228,7 +240,7 @@ function Messages({ messages, tz }) {
 }
 
 // Transparency for "Find": tell people when an admin checked where they were.
-function LookedUp({ lookup, tz }) {
+function LookedUp({ lookup, tz, logout }) {
   const key = `bargolf.lookup.${lookup.at}`
   const [hidden, setHidden] = useState(() => localStorage.getItem(key) === 'seen')
   useEffect(() => setHidden(localStorage.getItem(key) === 'seen'), [key])
@@ -236,7 +248,27 @@ function LookedUp({ lookup, tz }) {
   return (
     <div className="message lookup" role="status">
       <div className="grow message-text">
-        🐈 {lookup.by} checked on you at {fmtTime(new Date(lookup.at), tz)}. Herding cats! If you're OK, carry on.
+        🐈 <strong>Privacy notice:</strong> {lookup.by} was worried about you and checked on you at{' '}
+        {fmtTime(new Date(lookup.at), tz)}.{' '}
+        {lookup.result === 'shared' && 'They saw the last spot your phone shared near the course.'}
+        {lookup.result === 'out_of_bounds' && (
+          <>
+            Your location wasn't shared: you're Out of Bounds (your phone hasn't reported a spot within ½
+            mile of a course bar).
+          </>
+        )}
+        {lookup.result === 'sharing_off' && (
+          <>Your location wasn't shared because Find me is off. They only saw when you last had the app open.</>
+        )}
+        {(lookup.result === 'out_of_bounds' || lookup.result === 'sharing_off') && (
+          <>
+            {' '}
+            Done golfing?{' '}
+            <button className="link-btn" onClick={logout}>
+              Log out
+            </button>
+          </>
+        )}
       </div>
       <button
         className="btn ghost small"

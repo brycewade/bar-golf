@@ -3,7 +3,7 @@ import { fmtDistance, GEOFENCE_M, getMapsPref, isAndroid, isIOS, nearestBar, set
 
 const NEARBY_M = 60
 
-export default function Settings({ me, schedule, geo, gpsOn, toggleGps, toggleSharing, welcome, goNow }) {
+export default function Settings({ me, schedule, geo, gpsOn, toggleGps, toggleSharing, logout, welcome, goNow }) {
   return (
     <>
       {welcome && me && (
@@ -37,6 +37,9 @@ export default function Settings({ me, schedule, geo, gpsOn, toggleGps, toggleSh
             Signed in as <strong>{me.name}</strong>.
           </p>
           <p className="muted small">Lost your link or switching phones? Ask an admin for a new QR code.</p>
+          <button className="btn ghost block" onClick={logout}>
+            Done golfing? Log out
+          </button>
         </section>
       )}
     </>

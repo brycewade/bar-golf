@@ -357,9 +357,15 @@ def admin_find(req: Request, player_id: str):
     p = store().get_player(player_id)
     if not p:
         raise HttpError(404, "no such player")
-    if p["id"] != me["id"]:
-        store().record_lookup(p["id"], me["name"], now())
     loc = p["location"]
+    if p["id"] != me["id"]:
+        if loc:
+            result = "shared"
+        elif p["share_location"]:
+            result = "out_of_bounds"  # opted in, but no spot within the course area
+        else:
+            result = "sharing_off"
+        store().record_lookup(p["id"], me["name"], now(), result)
     if loc:
         names = {h["hole"]: h["name"] for h in schedule()["holes"]}
         loc = {**loc, "near_name": names.get(loc["near_hole"])}

@@ -177,7 +177,14 @@ def test_last_seen_and_opt_in_location(env, admin):
     status, state = call(env, "PUT", "/api/me/sharing", sally, {"enabled": True})
     assert state["me"]["share_location"] is True
 
+    def lookup_result():
+        return call(env, "GET", "/api/state", sally)[1]["me"]["looked_up"]["result"]
+
+    roster_entry()
+    assert lookup_result() == "out_of_bounds"  # opted in, nothing sent yet
     assert call(env, "POST", "/api/location", sally, near_joes)[1] == {"stored": True}
+    roster_entry()
+    assert lookup_result() == "shared"
     loc = roster_entry()["location"]
     assert loc["near_hole"] == 12 and loc["near_name"] == "Joe's Place" and loc["dist_m"] < 30
 
@@ -194,6 +201,7 @@ def test_last_seen_and_opt_in_location(env, admin):
     # players can't look anyone up; the looked-up player is told who checked
     assert call(env, "POST", f"/api/admin/players/{p['id']}/find", sally)[0] == 403
     assert call(env, "GET", "/api/state", sally)[1]["me"]["looked_up"]["by"] == "Bryce"
+    assert lookup_result() == "sharing_off"
 
 
 def test_group_messages(env, admin):
