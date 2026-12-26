@@ -862,3 +862,8 @@ textarea {
   text-decoration-color: var(--gold-dim);
   text-underline-offset: 3px;
 }
+
+.notice {
+  color: var(--warn);
+  font-weight: 700;
+}

@@ -154,7 +154,7 @@ function FindPanel({ playerId, now, tz, onClose }) {
           Close
         </button>
       </div>
-      <p className="muted tiny">{info.name} will see that you checked on them.</p>
+      <div className="notice tiny">🔔 {info.name} has been notified that you checked on them.</div>
     </div>
   )
 }
@@ -310,10 +310,10 @@ function PlayerMenu({ player, run, reload, showQr, find }) {
           className="btn small"
           onClick={(e) => {
             e.currentTarget.closest('details').open = false
-            find()
+            if (confirm(`Check on ${player.name}?\n\n${player.name} will see a note that you checked on them.`)) find()
           }}
         >
-          🐈 Find {player.name}
+          🐈 Find {player.name} <span className="muted tiny">(they'll be notified)</span>
         </button>
         <button className="btn small" onClick={rename}>Rename</button>
         <button className="btn small" onClick={reset}>New link</button>

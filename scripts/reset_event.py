@@ -2,7 +2,8 @@
 
 Deletes the round state, every score, every group message and every non-admin player
 (and their links). Admins keep their links, but their last-seen time and location are
-cleared and sharing is turned off. The spectator link is kept.
+cleared, any "checked on you" note is removed, and sharing is turned off. The spectator
+link is kept.
 
     uv run --project backend python scripts/reset_event.py
 """
@@ -71,7 +72,7 @@ def main():
     for pk in admin_pks:
         table.update_item(
             Key={"pk": pk, "sk": "PROFILE"},
-            UpdateExpression="SET share_location = :f REMOVE #loc, last_seen",
+            UpdateExpression="SET share_location = :f REMOVE #loc, last_seen, looked_up",
             ExpressionAttributeNames={"#loc": "location"},
             ExpressionAttributeValues={":f": False},
         )

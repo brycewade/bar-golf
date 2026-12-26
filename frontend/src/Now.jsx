@@ -198,7 +198,7 @@ function LocationCard({ gpsOn, toggleGps, sharing, toggleSharing, geo, schedule,
             <div className="muted tiny">
               Herding cats is hard. {sharing ? 'Admins can see' : 'Let the admins see'} where you last had the
               app open.{' '}
-              Only within ½ mile of a course bar, only your latest spot, deleted after the event.
+              Only within ½ mile of a course bar, only your latest spot, deleted after the event. If an admin checks on you, you'll get a note saying who.
             </div>
           </div>
           <Switch on={sharing} onClick={toggleSharing} label="Find me if I get lost" />
