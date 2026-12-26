@@ -689,3 +689,114 @@ input {
 .tab-icon {
   font-size: 1.35rem;
 }
+
+/* group messages */
+.message {
+  display: flex;
+  gap: 0.5rem;
+  align-items: flex-start;
+  padding: 0.75rem 0.8rem;
+  border-radius: 12px;
+  background: linear-gradient(180deg, #3a2f00, #241d00);
+  border: 1px solid var(--gold);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.5);
+}
+.message-meta {
+  font-size: 0.78rem;
+  font-weight: 800;
+  color: var(--gold);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.message-text {
+  font-size: 1.05rem;
+  font-weight: 600;
+  margin-top: 0.15rem;
+}
+textarea {
+  width: 100%;
+  font: inherit;
+  font-size: 1rem;
+  padding: 0.7rem 0.8rem;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: #0b0b09;
+  color: var(--ink);
+  resize: vertical;
+  margin-bottom: 0.5rem;
+}
+.sent {
+  list-style: none;
+  margin: 0.6rem 0 0;
+  padding: 0;
+}
+.sent li {
+  padding: 0.4rem 0;
+  border-top: 1px solid var(--line);
+}
+
+/* location */
+.share-row {
+  margin-top: 0.6rem;
+  padding-top: 0.6rem;
+  border-top: 1px solid var(--line);
+}
+.geo-status {
+  margin-top: 0.5rem;
+}
+.whereis {
+  margin-top: 0.3rem;
+}
+.whereis .stale {
+  color: var(--warn);
+  font-weight: 700;
+}
+
+/* on/off switch */
+.switch-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  background: none;
+  border: 0;
+  padding: 0.25rem;
+  color: inherit;
+  min-width: 64px;
+}
+.switch {
+  width: 54px;
+  height: 32px;
+  border-radius: 999px;
+  background: #3a3628;
+  border: 1px solid var(--line);
+  position: relative;
+  transition: background 0.15s;
+}
+.switch .knob {
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: #d8d2c0;
+  transition: left 0.15s;
+}
+.switch.on {
+  background: var(--gold);
+  border-color: var(--gold);
+}
+.switch.on .knob {
+  left: 25px;
+  background: var(--black);
+}
+.switch-text {
+  font-size: 0.75rem;
+  font-weight: 800;
+  color: var(--muted);
+  text-transform: uppercase;
+}
+.switch-text.on {
+  color: var(--gold);
+}

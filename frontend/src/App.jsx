@@ -3,9 +3,23 @@ import Admin from './Admin.jsx'
 import Board from './Board.jsx'
 import Now from './Now.jsx'
 import Rules from './Rules.jsx'
-import { api, ApiError, buildSchedule, clearToken, getToken } from './lib.js'
+import {
+  api,
+  ApiError,
+  buildSchedule,
+  clearToken,
+  distanceMeters,
+  fmtTime,
+  GEOFENCE_M,
+  getToken,
+  nearestBar,
+} from './lib.js'
 
 const POLL_MS = 10000
+const GPS_KEY = 'bargolf.gps'
+const DISMISSED_KEY = 'bargolf.dismissed'
+const REPORT_EVERY_MS = 60000
+const REPORT_MOVED_M = 50
 
 export default function App() {
   const [state, setState] = useState(null)
@@ -64,6 +78,19 @@ export default function App() {
   const schedule = useMemo(() => state && buildSchedule(state.schedule), [state?.schedule])
   const now = useNow(skew)
 
+  // One GPS watch for both walk times (local only) and opt-in sharing with admins.
+  const [gpsOn, setGpsOn] = useState(() => localStorage.getItem(GPS_KEY) === 'on')
+  const sharing = !!state?.me?.share_location
+  const geo = useGeo(gpsOn || sharing)
+  useLocationReporter(geo.pos, sharing, schedule)
+
+  const toggleGps = () => {
+    localStorage.setItem(GPS_KEY, gpsOn ? 'off' : 'on')
+    setGpsOn(!gpsOn)
+  }
+  const toggleSharing = () =>
+    act('PUT', '/me/sharing', { enabled: !sharing }).catch(() => {})
+
   if (signedOut) return <SignedOut />
   if (!state) return <Shell><p className="muted center pad">{error || 'Loading…'}</p></Shell>
 
@@ -74,12 +101,13 @@ export default function App() {
     ['rules', 'Rules', '📜'],
     ...(me?.is_admin ? [['admin', 'Admin', '🔑']] : []),
   ]
-  const ctx = { state, schedule, me, now, act }
+  const ctx = { state, schedule, me, now, act, geo, gpsOn, toggleGps, toggleSharing }
 
   return (
     <Shell me={me}>
-      {error && <div className="banner error">{error}</div>}
       <main className="content">
+        {error && <div className="banner error">{error}</div>}
+        <Messages messages={state.messages} tz={schedule.timeZone} />
         {tab === 'now' && <Now {...ctx} />}
         {tab === 'board' && <Board {...ctx} />}
         {tab === 'rules' && <Rules />}
@@ -95,6 +123,87 @@ export default function App() {
       </nav>
     </Shell>
   )
+}
+
+function useGeo(enabled) {
+  const [geo, setGeo] = useState({ pos: null, error: null })
+  useEffect(() => {
+    if (!enabled) {
+      setGeo({ pos: null, error: null })
+      return
+    }
+    if (!navigator.geolocation) {
+      setGeo({ pos: null, error: 'This browser has no location support.' })
+      return
+    }
+    const id = navigator.geolocation.watchPosition(
+      (p) =>
+        setGeo({
+          pos: { latitude: p.coords.latitude, longitude: p.coords.longitude, accuracy: p.coords.accuracy },
+          error: null,
+        }),
+      (e) => setGeo({ pos: null, error: e.code === 1 ? 'Location permission denied.' : 'Location unavailable.' }),
+      { enableHighAccuracy: true, maximumAge: 30000, timeout: 30000 },
+    )
+    return () => navigator.geolocation.clearWatch(id)
+  }, [enabled])
+  return geo
+}
+
+// While sharing is on, send the latest position at most once a minute (sooner if you've
+// moved), and only when inside the course area. The server checks the area again.
+function useLocationReporter(pos, sharing, schedule) {
+  const last = useRef(null)
+  useEffect(() => {
+    if (!sharing || !pos || !schedule) return
+    if (nearestBar(pos, schedule.holes).d > GEOFENCE_M) return
+    const l = last.current
+    if (l && Date.now() - l.t < REPORT_EVERY_MS && distanceMeters(l.pos, pos) < REPORT_MOVED_M) return
+    last.current = { t: Date.now(), pos }
+    api('POST', '/location', {
+      latitude: pos.latitude,
+      longitude: pos.longitude,
+      accuracy: pos.accuracy || 0,
+    }).catch(() => {})
+  }, [pos, sharing, schedule])
+  useEffect(() => {
+    if (!sharing) last.current = null
+  }, [sharing])
+}
+
+// Admin announcements: a banner on every tab until dismissed. Buzzes (where the phone
+// allows it) when a new one arrives.
+function Messages({ messages, tz }) {
+  const [dismissed, setDismissed] = useState(
+    () => new Set(JSON.parse(localStorage.getItem(DISMISSED_KEY) || '[]')),
+  )
+  const visible = messages.filter((m) => !dismissed.has(m.id)).slice(0, 3)
+  const seen = useRef(null)
+  const ids = visible.map((m) => m.id).join('|')
+  useEffect(() => {
+    const current = ids ? ids.split('|') : []
+    if (seen.current && current.some((id) => !seen.current.has(id))) navigator.vibrate?.([200, 100, 200])
+    seen.current = new Set([...(seen.current || []), ...current])
+  }, [ids])
+
+  const dismiss = (id) => {
+    const next = new Set(dismissed).add(id)
+    localStorage.setItem(DISMISSED_KEY, JSON.stringify([...next].slice(-50)))
+    setDismissed(next)
+  }
+  return visible.map((m) => (
+    <div key={m.id} className="message" role="status">
+      <div className="grow">
+        <div className="message-meta">
+          📣 {m.author} · {fmtTime(new Date(m.created_at), tz)}
+        </div>
+        <div className="message-text">{m.text}</div>
+      </div>
+      <button className="btn ghost small" aria-label="Dismiss message" onClick={() => dismiss(m.id)}>
+        ✕
+      </button>
+    </div>
+  ))
 }
 
 // Ticks every second, corrected for the difference between phone and server clocks.

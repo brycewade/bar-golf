@@ -11,6 +11,7 @@ import sys
 from pathlib import Path
 
 import boto3
+
 from bargolf.store import Store
 
 REPO = Path(__file__).resolve().parents[1]
@@ -33,7 +34,7 @@ def main(names: list[str]):
     store = Store(
         outputs["table_name"], boto3.Session(profile_name="cytben", region_name="us-east-1")
     )
-    _, players, _ = store.scan_all()
+    _, players, _, _ = store.scan_all()
     existing = {p["name"].lower(): p for p in players}
     for name in names:
         if name.lower() in existing:

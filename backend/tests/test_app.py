@@ -155,3 +155,56 @@ def test_static_fallback_and_traversal(env):
     resp = env.handler({"httpMethod": "GET", "path": "/missing.js"}, None)
     assert resp["statusCode"] == 404
     assert resp["headers"]["Referrer-Policy"] == "no-referrer"
+
+
+def test_last_seen_and_opt_in_location(env, admin):
+    p = call(env, "POST", "/api/admin/players", admin, {"name": "Sally"})[1]
+    sally = token_of(p["link"])
+
+    def roster_entry():
+        players = call(env, "GET", "/api/admin/players", admin)[1]["players"]
+        return next(x for x in players if x["name"] == "Sally")
+
+    assert roster_entry()["last_seen"] is None
+    call(env, "GET", "/api/state", sally)
+    assert roster_entry()["last_seen"]
+
+    near_joes = {"latitude": 41.66100, "longitude": -91.53380, "accuracy": 12}
+    # not opted in: refused, nothing stored
+    assert call(env, "POST", "/api/location", sally, near_joes)[0] == 409
+    status, state = call(env, "PUT", "/api/me/sharing", sally, {"enabled": True})
+    assert state["me"]["share_location"] is True
+
+    assert call(env, "POST", "/api/location", sally, near_joes)[1] == {"stored": True}
+    loc = roster_entry()["location"]
+    assert loc["near_hole"] == 12 and loc["near_name"] == "Joe's Place" and loc["dist_m"] < 30
+
+    # outside the half-mile course area: dropped, previous point kept untouched
+    far = {"latitude": 41.70, "longitude": -91.60, "accuracy": 10}
+    assert call(env, "POST", "/api/location", sally, far)[1]["stored"] is False
+    assert roster_entry()["location"]["near_hole"] == 12
+
+    # opting out deletes the stored location
+    call(env, "PUT", "/api/me/sharing", sally, {"enabled": False})
+    assert roster_entry()["location"] is None
+    assert roster_entry()["share_location"] is False
+
+    # players can't see each other's locations
+    assert call(env, "GET", "/api/admin/players", sally)[0] == 403
+
+
+def test_group_messages(env, admin):
+    p = call(env, "POST", "/api/admin/players", admin, {"name": "Todd"})[1]
+    todd = token_of(p["link"])
+    assert call(env, "POST", "/api/admin/messages", todd, {"text": "hi"})[0] == 403
+    assert call(env, "POST", "/api/admin/messages", admin, {"text": "  "})[0] == 400
+
+    call(env, "POST", "/api/admin/messages", admin, {"text": "Has anyone seen Sally?"})
+    msgs = call(env, "GET", "/api/state", todd)[1]["messages"]
+    assert [(m["text"], m["author"]) for m in msgs] == [("Has anyone seen Sally?", "Bryce")]
+
+    viewer = token_of(call(env, "GET", "/api/admin/players", admin)[1]["viewer_link"])
+    assert call(env, "GET", "/api/state", viewer)[1]["messages"] == []
+
+    call(env, "POST", "/api/admin/messages/delete", admin, {"id": msgs[0]["id"]})
+    assert call(env, "GET", "/api/state", todd)[1]["messages"] == []

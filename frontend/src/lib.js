@@ -41,7 +41,7 @@ export async function api(method, path, body) {
 export const fmtScore = (n) => (n === 0 ? 'E' : n > 0 ? `+${n}` : `\u2212${-n}`)
 
 export const ITEMS = [
-  { field: 'beers', label: 'Beer', emoji: '🍺', points: -1 },
+  { field: 'beers', label: 'Beer / mixed drink', emoji: '🍺', points: -1 },
   { field: 'shots', label: 'Shot', emoji: '🥃', points: -2 },
   { field: 'waters', label: 'Water / N.A.', emoji: '💧', points: 1 },
   { field: 'food', label: 'Food', emoji: '🥪', points: 1 },
@@ -128,6 +128,19 @@ export const walkMinutes = (meters) => Math.max(1, Math.ceil((meters * 1.3) / 75
 
 export const fmtDistance = (m) =>
   m < 300 ? `${Math.round((m * 3.281) / 10) * 10} ft` : `${(m / 1609.34).toFixed(1)} mi`
+
+// Must match GEOFENCE_M in the backend: locations farther than this from every bar are never sent.
+export const GEOFENCE_M = 805
+
+export const nearestBar = (pos, holes) =>
+  holes.map((h) => ({ h, d: distanceMeters(pos, h) })).sort((a, b) => a.d - b.d)[0]
+
+export const mapLink = (lat, lon) => `https://www.google.com/maps/search/?api=1&query=${lat},${lon}`
+
+export const fmtAgo = (iso, now) => {
+  const mins = Math.floor((now - new Date(iso)) / 60000)
+  return mins < 1 ? 'just now' : `${fmtDuration(mins * 60000)} ago`
+}
 
 export const walkingDirections = (h) =>
   `https://www.google.com/maps/dir/?api=1&travelmode=walking&destination=${h.latitude},${h.longitude}`

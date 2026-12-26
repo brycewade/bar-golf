@@ -31,6 +31,7 @@ mock = mock_aws()
 mock.start()
 
 import boto3  # noqa: E402
+
 from bargolf import app  # noqa: E402
 
 app.STATIC_DIR = REPO / "frontend" / "dist"
@@ -105,7 +106,7 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
-    do_GET = do_POST = do_PATCH = do_DELETE = _go
+    do_GET = do_POST = do_PUT = do_PATCH = do_DELETE = _go
 
     def log_message(self, fmt, *args):  # keep tokens out of the console
         sys.stderr.write(f"{self.command} {self.path.split('/')[1] if '/' in self.path else ''}\n")

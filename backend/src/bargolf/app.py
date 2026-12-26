@@ -5,9 +5,10 @@ else     the built React app (static files bundled into the Lambda package)
 """
 
 import json
+import math
 import os
 import re
-from datetime import timedelta
+from datetime import datetime, timedelta
 from functools import cache
 from pathlib import Path
 
@@ -19,6 +20,10 @@ PKG_DIR = Path(__file__).parent
 STATIC_DIR = PKG_DIR / "static"
 LOCK_MINUTES = int(os.environ.get("LOCK_MINUTES", "10"))
 MAX_NAME = 40
+MAX_MESSAGE = 280
+# Locations farther than this from every bar are never stored (half a mile).
+GEOFENCE_M = 805
+LAST_SEEN_EVERY = timedelta(seconds=30)  # don't write last_seen on every 10 s poll
 
 
 class HttpError(Exception):
@@ -118,11 +123,16 @@ class Request:
 def get_state(req: Request):
     auth = req.auth()
     me = auth.get("player")
+    if me:
+        t = now()
+        last = me["last_seen"] and datetime.fromisoformat(me["last_seen"])
+        if not last or t - last >= LAST_SEEN_EVERY:
+            store().touch(me["id"], t)
     return build_state(me)
 
 
 def build_state(me: dict | None) -> dict:
-    event, players, records = store().scan_all()
+    event, players, records, messages = store().scan_all()
     rows = scoring.leaderboard(players, records, event)
     admins = {p["id"] for p in players if p["is_admin"]}
     for r in rows:
@@ -137,7 +147,9 @@ def build_state(me: dict | None) -> dict:
         if closed:
             locks[h] = _iso(closed + timedelta(minutes=LOCK_MINUTES))
     return {
-        "me": {k: me[k] for k in ("id", "name", "is_admin")} if me else None,
+        "me": {k: me[k] for k in ("id", "name", "is_admin", "share_location")} if me else None,
+        # Group messages are for players only, not the public spectator link.
+        "messages": messages[:10] if me else [],
         "now": _iso(now()),
         "lock_minutes": LOCK_MINUTES,
         "event": {
@@ -220,10 +232,93 @@ def post_event(req: Request):
     return build_state(me)
 
 
+@route("PUT", "/api/me/sharing")
+def put_sharing(req: Request):
+    """Body: {enabled}. Opt in or out of sharing location with admins. Opting out deletes the
+    stored location."""
+    me = req.player()
+    enabled = req.body.get("enabled")
+    if not isinstance(enabled, bool):
+        raise HttpError(400, "enabled must be true or false")
+    store().set_sharing(me["id"], enabled)
+    return build_state(store().get_player(me["id"]))
+
+
+@route("POST", "/api/location")
+def post_location(req: Request):
+    """Body: {latitude, longitude, accuracy}. Stored only if the player opted in and is within
+    GEOFENCE_M of a bar; otherwise dropped without saving anything."""
+    me = req.player()
+    if not me["share_location"]:
+        raise HttpError(409, "Location sharing is off.")
+    body = req.body
+    lat, lon = _num(body.get("latitude"), "latitude"), _num(body.get("longitude"), "longitude")
+    accuracy = _num(body.get("accuracy", 0), "accuracy")
+    if not (-90 <= lat <= 90 and -180 <= lon <= 180 and accuracy >= 0):
+        raise HttpError(400, "invalid coordinates")
+    hole, dist = nearest_bar(lat, lon)
+    if dist > GEOFENCE_M:
+        return {"stored": False, "reason": "outside the course area"}
+    t = now()
+    loc = {
+        "lat": round(lat, 5),
+        "lon": round(lon, 5),
+        "accuracy": round(accuracy),
+        "at": _iso(t),
+        "near_hole": hole,
+        "dist_m": round(dist),
+    }
+    try:
+        store().save_location(me["id"], loc, t)
+    except Conflict as e:
+        raise HttpError(409, "Location sharing is off.") from e
+    return {"stored": True}
+
+
+def nearest_bar(lat: float, lon: float) -> tuple[int, float]:
+    return min(
+        (
+            (h["hole"], _meters(lat, lon, h["latitude"], h["longitude"]))
+            for h in schedule()["holes"]
+        ),
+        key=lambda x: x[1],
+    )
+
+
+def _meters(lat1, lon1, lat2, lon2) -> float:
+    r = math.radians
+    a = (
+        math.sin(r(lat2 - lat1) / 2) ** 2
+        + math.cos(r(lat1)) * math.cos(r(lat2)) * math.sin(r(lon2 - lon1) / 2) ** 2
+    )
+    return 2 * 6371000 * math.asin(math.sqrt(a))
+
+
+@route("POST", "/api/admin/messages")
+def admin_post_message(req: Request):
+    me = req.admin()
+    text = " ".join(str(req.body.get("text") or "").split())
+    if not text or len(text) > MAX_MESSAGE:
+        raise HttpError(400, f"Message must be 1-{MAX_MESSAGE} characters.")
+    store().add_message(text, me["name"])
+    return build_state(me)
+
+
+@route("POST", "/api/admin/messages/delete")
+def admin_delete_message(req: Request):
+    me = req.admin()
+    message_id = req.body.get("id")
+    if not isinstance(message_id, str) or not message_id:
+        raise HttpError(400, "id required")
+    store().delete_message(message_id)
+    return build_state(me)
+
+
 @route("GET", "/api/admin/players")
 def admin_players(req: Request):
     req.admin()
-    _, players, _ = store().scan_all()
+    _, players, _, _ = store().scan_all()
+    names = {h["hole"]: h["name"] for h in schedule()["holes"]}
     return {
         "players": [
             {
@@ -231,6 +326,13 @@ def admin_players(req: Request):
                 "name": p["name"],
                 "is_admin": p["is_admin"],
                 "link": req.link("join", p["token"]),
+                "last_seen": p["last_seen"],
+                "share_location": p["share_location"],
+                "location": (
+                    {**p["location"], "near_name": names.get(p["location"]["near_hole"])}
+                    if p["location"]
+                    else None
+                ),
             }
             for p in players
         ],
@@ -274,6 +376,12 @@ def _int(v, name: str) -> int:
     if isinstance(v, bool) or not isinstance(v, int):
         raise HttpError(400, f"{name} must be an integer")
     return v
+
+
+def _num(v, name: str) -> float:
+    if isinstance(v, bool) or not isinstance(v, int | float) or not math.isfinite(v):
+        raise HttpError(400, f"{name} must be a number")
+    return float(v)
 
 
 def _name(v) -> str:

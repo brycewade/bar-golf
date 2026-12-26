@@ -2,15 +2,19 @@
 
 Items:
   pk=EVENT          sk=STATE      current_hole, started {hole: iso}, finished_at
-  pk=PLAYER#<id>    sk=PROFILE    name, is_admin, token, created_at
+  pk=PLAYER#<id>    sk=PROFILE    name, is_admin, token, created_at, last_seen,
+                                  share_location, location {lat, lon, accuracy, at, near_hole,
+                                  dist_m}
   pk=PLAYER#<id>    sk=HOLE#07    beers, shots, waters, food, updated_at, updated_by, admin_edited
   pk=TOKEN#<token>  sk=TOKEN      kind (player|viewer), player_id
   pk=VIEWER         sk=LINK       token
+  pk=MSG            sk=<iso>#<id> text, author, created_at
 """
 
 import secrets
 import uuid
 from datetime import UTC, datetime
+from decimal import Decimal
 
 import boto3
 from botocore.exceptions import ClientError
@@ -42,7 +46,8 @@ class Store:
 
     # ---- reads -------------------------------------------------------------
 
-    def scan_all(self) -> tuple[EventState, list[dict], dict[str, dict[int, dict]]]:
+    def scan_all(self) -> tuple[EventState, list[dict], dict[str, dict[int, dict]], list[dict]]:
+        """Everything: event, players, records by player and hole, messages (newest first)."""
         items, kwargs = [], {}
         while True:
             page = self.table.scan(**kwargs)
@@ -51,10 +56,12 @@ class Store:
                 break
             kwargs["ExclusiveStartKey"] = page["LastEvaluatedKey"]
 
-        event, players, records = EventState(), [], {}
+        event, players, records, messages = EventState(), [], {}, []
         for it in items:
             pk, sk = it["pk"], it["sk"]
-            if pk == "EVENT":
+            if pk == "MSG":
+                messages.append(_message_from_item(it))
+            elif pk == "EVENT":
                 event = _event_from_item(it)
             elif pk.startswith("PLAYER#"):
                 pid = pk.removeprefix("PLAYER#")
@@ -65,7 +72,8 @@ class Store:
                     rec["admin_edited"] = bool(it.get("admin_edited", False))
                     records.setdefault(pid, {})[int(sk.removeprefix("HOLE#"))] = rec
         players.sort(key=lambda p: p["name"].lower())
-        return event, players, records
+        messages.sort(key=lambda m: m["created_at"], reverse=True)
+        return event, players, records, messages
 
     def get_event(self) -> EventState:
         it = self.table.get_item(Key={"pk": "EVENT", "sk": "STATE"}).get("Item")
@@ -160,6 +168,55 @@ class Store:
         self.client.transact_write_items(TransactItems=ops)
         return token
 
+    # ---- last seen & location ---------------------------------------------
+
+    def touch(self, player_id: str, when: datetime) -> None:
+        self.table.update_item(
+            Key={"pk": f"PLAYER#{player_id}", "sk": "PROFILE"},
+            UpdateExpression="SET last_seen = :t",
+            ExpressionAttributeValues={":t": _iso(when)},
+        )
+
+    def set_sharing(self, player_id: str, enabled: bool) -> None:
+        """Turning sharing off also deletes the stored location."""
+        expr = "SET share_location = :e" + ("" if enabled else " REMOVE #loc")
+        kwargs = {}
+        if not enabled:
+            kwargs["ExpressionAttributeNames"] = {"#loc": "location"}
+        self.table.update_item(
+            Key={"pk": f"PLAYER#{player_id}", "sk": "PROFILE"},
+            UpdateExpression=expr,
+            ExpressionAttributeValues={":e": enabled},
+            **kwargs,
+        )
+
+    def save_location(self, player_id: str, loc: dict, when: datetime) -> None:
+        """Overwrite the player's single latest location (no history is kept). Only if they
+        are still sharing."""
+        item = {k: Decimal(str(v)) if isinstance(v, float) else v for k, v in loc.items()}
+        try:
+            self.table.update_item(
+                Key={"pk": f"PLAYER#{player_id}", "sk": "PROFILE"},
+                UpdateExpression="SET #loc = :l, last_seen = :t",
+                ConditionExpression="share_location = :true",
+                ExpressionAttributeNames={"#loc": "location"},
+                ExpressionAttributeValues={":l": item, ":t": _iso(when), ":true": True},
+            )
+        except ClientError as e:
+            _raise_conflict(e)
+
+    # ---- messages ------------------------------------------------------------
+
+    def add_message(self, text: str, author: str) -> dict:
+        t = _iso(now())
+        item = {"pk": "MSG", "sk": f"{t}#{uuid.uuid4().hex[:8]}", "text": text, "author": author}
+        item["created_at"] = t
+        self.table.put_item(Item=item)
+        return _message_from_item(item)
+
+    def delete_message(self, message_id: str) -> None:
+        self.table.delete_item(Key={"pk": "MSG", "sk": message_id})
+
     # ---- scores ------------------------------------------------------------
 
     def adjust(
@@ -236,6 +293,26 @@ def _player_from_item(it: dict) -> dict:
         "is_admin": bool(it.get("is_admin", False)),
         "token": it["token"],
         "created_at": it["created_at"],
+        "last_seen": it.get("last_seen"),
+        "share_location": bool(it.get("share_location", False)),
+        "location": _plain(it["location"]) if it.get("location") else None,
+    }
+
+
+def _message_from_item(it: dict) -> dict:
+    return {
+        "id": it["sk"],
+        "text": it["text"],
+        "author": it["author"],
+        "created_at": it["created_at"],
+    }
+
+
+def _plain(d: dict) -> dict:
+    """DynamoDB numbers come back as Decimal."""
+    return {
+        k: (int(v) if k == "near_hole" else float(v)) if isinstance(v, Decimal) else v
+        for k, v in d.items()
     }
 
 

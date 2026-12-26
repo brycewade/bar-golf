@@ -2,7 +2,10 @@ import { QRCodeSVG } from 'qrcode.react'
 import { useCallback, useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
 import ScorePad from './ScorePad.jsx'
-import { api } from './lib.js'
+import { api, fmtAgo, fmtDistance, fmtTime, mapLink } from './lib.js'
+
+const ROSTER_REFRESH_MS = 15000
+const STALE_MS = 20 * 60000
 
 // Built for admins who are several holes in: big buttons, confirmations, an undo.
 export default function Admin({ state, schedule, now, act }) {
@@ -14,6 +17,8 @@ export default function Admin({ state, schedule, now, act }) {
   const loadRoster = useCallback(() => api('GET', '/admin/players').then(setRoster, (e) => setMsg(e.message)), [])
   useEffect(() => {
     loadRoster()
+    const id = setInterval(() => document.visibilityState === 'visible' && loadRoster(), ROSTER_REFRESH_MS)
+    return () => clearInterval(id)
   }, [loadRoster])
 
   const run = async (fn) => {
@@ -29,6 +34,7 @@ export default function Admin({ state, schedule, now, act }) {
     <>
       {msg && <div className="banner error">{msg}</div>}
       <RoundControl state={state} schedule={schedule} act={act} run={run} />
+      <GroupMessage state={state} schedule={schedule} act={act} run={run} />
       <AddPlayer
         onAdded={(p) => {
           loadRoster()
@@ -57,6 +63,7 @@ export default function Admin({ state, schedule, now, act }) {
                   <PlayerMenu player={p} run={run} reload={loadRoster} showQr={setQr} />
                 </span>
               </div>
+              <WhereIs player={p} now={now} tz={schedule.timeZone} />
               {editing === p.id && <ScoreEditor state={state} playerId={p.id} now={now} act={act} schedule={schedule} />}
             </li>
           ))}
@@ -86,6 +93,79 @@ export default function Admin({ state, schedule, now, act }) {
 
       {qr && <QrModal {...qr} onClose={() => setQr(null)} />}
     </>
+  )
+}
+
+// "Did we lose Aiden?": when their app last checked in, and where, if they opted in.
+function WhereIs({ player, now, tz }) {
+  const seen = player.last_seen
+  const stale = seen && now - new Date(seen) > STALE_MS
+  const loc = player.location
+  return (
+    <div className="whereis tiny">
+      <span className={stale ? 'stale' : 'muted'}>
+        {seen ? `App open ${fmtAgo(seen, now)}` : 'Never opened the app'}
+      </span>
+      {loc ? (
+        <>
+          {' · '}📍 {fmtDistance(loc.dist_m)} from {loc.near_name} at {fmtTime(new Date(loc.at), tz)}{' '}
+          <a href={mapLink(loc.lat, loc.lon)} target="_blank" rel="noreferrer">
+            Map
+          </a>
+        </>
+      ) : (
+        <span className="muted">{player.share_location ? ' · Sharing, no spot yet' : ' · Location off'}</span>
+      )}
+    </div>
+  )
+}
+
+function GroupMessage({ state, schedule, act, run }) {
+  const [text, setText] = useState('')
+  const send = async (e) => {
+    e.preventDefault()
+    if (!text.trim() || !confirm(`Send to everyone?\n\n${text.trim()}`)) return
+    const ok = await run(() => act('POST', '/admin/messages', { text }))
+    if (ok) setText('')
+  }
+  const remove = (m) =>
+    confirm('Delete this message for everyone?') && run(() => act('POST', '/admin/messages/delete', { id: m.id }))
+  return (
+    <section className="card">
+      <h3>Message everyone</h3>
+      <form onSubmit={send}>
+        <textarea
+          value={text}
+          onChange={(e) => setText(e.target.value)}
+          placeholder="Has anyone seen Sally? Did she get a ride home?"
+          maxLength={280}
+          rows={2}
+        />
+        <div className="row between">
+          <span className="muted tiny">Shows on everyone's screen within about 10 seconds.</span>
+          <button className="btn gold" disabled={!text.trim()}>
+            Send
+          </button>
+        </div>
+      </form>
+      {state.messages.length > 0 && (
+        <ul className="sent">
+          {state.messages.map((m) => (
+            <li key={m.id} className="row between">
+              <span className="small grow">
+                <span className="muted">
+                  {m.author} · {fmtTime(new Date(m.created_at), schedule.timeZone)}:
+                </span>{' '}
+                {m.text}
+              </span>
+              <button className="btn ghost small" onClick={() => remove(m)}>
+                Delete
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
   )
 }
 

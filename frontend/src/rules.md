@@ -3,7 +3,7 @@
 <!--
 DRAFT: edit before Dec 30. Notes in comments like this one don't show in the app.
 Questions to settle while you're editing:
-- A double: two shots? A double mixed drink: two shots plus one mixer?
+- A double: two shots? A double mixed drink: two beers?
 - Does a shared pitcher count? Split how?
 - Does a bathroom break cost anything? (Traditionally, no.)
 - Are there "hazards" or bonus holes (e.g. the meal stops)?
@@ -21,17 +21,16 @@ Every hole starts at **+1**. Then:
 
 | On this hole you… | Strokes |
 | --- | --- |
-| Drink a beer | **−1** |
+| Drink a beer **or a mixed drink** | **−1** |
 | Drink a shot | **−2** |
 | Drink a water or any non-alcoholic drink, **N.A. beer included** | **+1** (penalty) |
-| Drink a mixed drink (a shot plus a non-alcoholic mixer) | **−2 + 1 = −1** |
 | Eat food (the "sandwich trap") | **+1** (penalty) |
 
-In the app, record a mixed drink as **one shot and one water**. It works out the same as a beer.
+A mixed drink is a shot (−2) plus a non-alcoholic mixer (+1), so it scores the same as a beer. In the app, tap **Beer / mixed drink**.
 
 **Lowest total score wins.** There's no floor, but going too far under tends to sort itself out.
 
-*Example:* two beers and a shot on one hole is 1 − 2 − 2 = **−3**. A soda and a basket of fries is 1 + 1 + 1 = **+3**.
+*Example:* a beer, a rum and Coke, and a shot on one hole is 1 − 1 − 1 − 2 = **−3**. A soda and a basket of fries is 1 + 1 + 1 = **+3**.
 
 ## Keeping score
 
@@ -39,6 +38,12 @@ In the app, record a mixed drink as **one shot and one water**. It works out the
 - Tap **+** each time you finish a drink or give in to the sandwich trap.
 - Your entries are provisional. The admins can correct any score.
 - Each hole **locks 10 minutes** after the group moves on. After that, only an admin can change it.
+
+## Getting separated
+
+- Admins can send everyone a message. It pops up at the top of the app.
+- Admins can see when your app was last open.
+- If you turn on **Find me if I get lost** on the Now tab, admins can also see where you last had the app open. Only your latest spot is kept, only within half a mile of a course bar, and it's deleted after the event. Turn it off anytime.
 
 ## Starting late, skipping, and DNF
 
