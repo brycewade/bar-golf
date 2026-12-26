@@ -85,7 +85,21 @@
       "note": "Wednesday bar opening is 15:00.",
       "latitude": 41.65603,
       "longitude": -91.53052,
-      "geocodeMatch": "441 S Gilbert St, Iowa City, IA 52240-4918, United States (PointAddress)"
+      "geocodeMatch": "441 S Gilbert St, Iowa City, IA 52240-4918, United States (PointAddress)",
+      "reminder": {
+        "text": "Call The Airliner to pre-order pizzas for dinner at hole 10 (18:00). They take group orders by phone; there is no online ordering.",
+        "links": [
+          {
+            "label": "Call (319) 333-1172",
+            "href": "tel:+13193331172"
+          },
+          {
+            "label": "Airliner menu",
+            "href": "https://the-airliner-webstore.myshopify.com/pages/the-airliner-menu"
+          }
+        ],
+        "sourceUrl": "https://theairlinerbar.com/"
+      }
     },
     {
       "hole": 8,
