@@ -1,0 +1,23 @@
+# Build output
+build/
+frontend/dist/
+frontend/node_modules/
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+.ruff_cache/
+
+# Terraform (local state by design; never commit it)
+infra/.terraform/
+infra/*.tfstate
+infra/*.tfstate.*
+infra/*.tfvars
+infra/.terraform.tfstate.lock.info
+
+# Generated sign-in links (contain tokens)
+links/
+
+.DS_Store
