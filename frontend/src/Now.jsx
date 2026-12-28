@@ -60,7 +60,7 @@ function TeeTime({ hole, now, tz }) {
             Tee off in <strong>{fmtDuration(ms)}</strong>
           </>
         ) : (
-          <>Waiting for an admin to start the round</>
+          <>Waiting for a course official to start the round</>
         )}
         <div className="muted small">Scheduled {fmtTime(hole.start, tz)}</div>
       </div>

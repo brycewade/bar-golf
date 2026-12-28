@@ -257,22 +257,21 @@ def test_swap_a_bar(env, admin, monkeypatch):
     assert call(env, "POST", last, admin, {"startTimeLocal": "00:15"})[0] == 200
     assert call(env, "POST", last, admin, {"startTimeLocal": "00:45"})[0] == 400
 
-    # somewhere else: look up the address first, then swap with what was found
+    # somewhere else: look the bar up by name, then swap with what was found
+    pop_up = {"name": "Pop-up Bar", "address": "1 Main St, Iowa City, IA"}
     monkeypatch.setattr(
-        env,
-        "geocode",
-        lambda q: {"address": "1 Main St, Iowa City, IA", "latitude": 41.66, "longitude": -91.53},
+        env, "find_place", lambda q: {**pop_up, "latitude": 41.66, "longitude": -91.53}
     )
-    found = call(env, "POST", "/api/admin/geocode", admin, {"query": "1 main st"})[1]
-    assert found["near"]["dist_m"] < 1000
-    body = {"name": "Pop-up Bar", **{k: found[k] for k in ("address", "latitude", "longitude")}}
+    found = call(env, "POST", "/api/admin/lookup", admin, {"query": "pop up"})[1]
+    assert found["name"] == "Pop-up Bar" and found["near"]["dist_m"] < 1000
+    body = {k: found[k] for k in ("name", "address", "latitude", "longitude")}
     state = call(env, "POST", swap, admin, body)[1]
     assert state["messages"][0]["text"] == "Hole 7 moved: Deadwood Tavern → Pop-up Bar (1 Main St)."
     assert hole(7)["swapped_from"] == "Wilder" and hole(7)["startTimeLocal"] == "16:40"
     far = {**body, "latitude": 41.9}
     assert call(env, "POST", swap, admin, far)[0] == 400
-    monkeypatch.setattr(env, "geocode", lambda q: {**found, "latitude": 42.5})
-    assert call(env, "POST", "/api/admin/geocode", admin, {"query": "x"})[0] == 400
+    monkeypatch.setattr(env, "find_place", lambda q: {**found, "latitude": 42.5})
+    assert call(env, "POST", "/api/admin/lookup", admin, {"query": "x"})[0] == 400
 
     # Find me uses the swapped bar
     call(env, "PUT", "/api/me/sharing", todd, {"enabled": True})
@@ -286,3 +285,27 @@ def test_swap_a_bar(env, admin, monkeypatch):
     assert hole(7) == planned
     assert state["messages"][0]["text"] == "Hole 7 is back at Wilder (210 S Dubuque St), 4:20 PM."
     assert call(env, "DELETE", swap, admin)[0] == 400
+
+
+def test_promote_to_admin(env, admin):
+    p = call(env, "POST", "/api/admin/players", admin, {"name": "Sally"})[1]
+    sally = token_of(p["link"])
+    promote = f"/api/admin/players/{p['id']}/admin"
+    assert call(env, "POST", promote, sally, {"is_admin": True})[0] == 403
+    assert call(env, "POST", promote, admin, {"is_admin": "yes"})[0] == 400
+    assert call(env, "POST", promote, admin, {"is_admin": True})[1] == {"ok": True}
+    assert call(env, "GET", "/api/state", sally)[1]["me"]["is_admin"] is True
+    assert call(env, "GET", "/api/admin/players", sally)[0] == 200  # admin pages work for her
+
+    # she can step the original admin down, but nobody can demote themselves
+    bryce = env.store().lookup_token(admin)["player"]
+    assert (
+        call(env, "POST", f"/api/admin/players/{bryce['id']}/admin", admin, {"is_admin": False})[0]
+        == 400
+    )
+    assert (
+        call(env, "POST", f"/api/admin/players/{bryce['id']}/admin", sally, {"is_admin": False})[0]
+        == 200
+    )
+    assert call(env, "GET", "/api/admin/players", admin)[0] == 403
+    assert call(env, "POST", "/api/admin/players/abc123/admin", sally, {"is_admin": True})[0] == 404

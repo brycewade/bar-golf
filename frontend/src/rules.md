@@ -13,7 +13,7 @@ Questions to settle while you're editing:
 
 ## The course
 
-Eighteen holes. Each hole is a bar. We play them in order, together, on the schedule in the app. When the admins move the round on, everyone moves on.
+Eighteen holes. Each hole is a bar. We play them in order, together, on the schedule in the app. When the course officials move the round on, everyone moves on.
 
 ## Scoring
 
@@ -41,13 +41,13 @@ Strength doesn't matter, but beer size does:
 
 - Open the app and **check in** at each bar, even if you haven't had anything yet.
 - Tap **+** each time you finish a drink or give in to the sandwich trap.
-- Your entries are provisional. The admins can correct any score.
-- Each hole **locks 10 minutes** after the group moves on. After that, only an admin can change it.
+- Your entries are provisional. The course officials can correct any score.
+- Each hole **locks 10 minutes** after the group moves on. After that, only a course official can change it.
 
 ## Getting separated
 
-- Admins can send everyone a message. It pops up at the top of the app.
-- If someone asks "did we lose you?", an admin can look up when your app was last open. You'll get a privacy notice saying who checked and whether your location was shared.
+- Course officials can send everyone a message. It pops up at the top of the app.
+- If someone asks "did we lose you?", a course official can look up when your app was last open. You'll get a privacy notice saying who checked and whether your location was shared.
 - If you turn on **Find me if I get lost** on the Settings tab, that lookup also shows where you last had the app open. Only your latest spot is kept, only within half a mile of a course bar, and it's deleted after the event. Turn it off anytime.
 - Done golfing? Tap **Log out** on the Settings tab. That also turns off Find me.
 
@@ -61,8 +61,8 @@ Strength doesn't matter, but beer size does:
 ## Rulings
 
 - Ties stand. No playoff.
-- Any dispute goes to the **three admins**, and the majority rules.
-- If one of the admins is asking for the ruling, the **other two** decide, and the **bartender** breaks a tie.
+- Any dispute goes to the **three course officials**, and the majority rules.
+- If one of the course officials is asking for the ruling, the **other two** decide, and the **bartender** breaks a tie.
 
 ## Course etiquette
 

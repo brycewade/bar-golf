@@ -4,6 +4,7 @@
 else     the built React app (static files bundled into the Lambda package)
 """
 
+import html
 import json
 import math
 import os
@@ -127,7 +128,7 @@ class Request:
         if self._auth is None:
             self._auth = store().lookup_token(self.token)
             if not self._auth:
-                raise HttpError(401, "Sign in with the link or QR code an admin gave you.")
+                raise HttpError(401, "Sign in with the link or QR code a course official gave you.")
         return self._auth
 
     def player(self) -> dict:
@@ -139,7 +140,7 @@ class Request:
     def admin(self) -> dict:
         p = self.player()
         if not p["is_admin"]:
-            raise HttpError(403, "Admins only.")
+            raise HttpError(403, "Course officials only.")
         return p
 
     def link(self, kind: str, token: str) -> str:
@@ -210,12 +211,13 @@ def post_score(req: Request):
 
     acting_for_other = player_id != me["id"]
     if acting_for_other and not me["is_admin"]:
-        raise HttpError(403, "You can only enter your own score. Ask an admin to fix others.")
+        msg = "You can only enter your own score. Ask a course official to fix others."
+        raise HttpError(403, msg)
     if acting_for_other and not store().get_player(player_id):
         raise HttpError(404, "no such player")
     event = store().get_event()
     if not scoring.can_edit(hole, event, now(), LOCK_MINUTES, me["is_admin"]):
-        raise HttpError(423, f"Hole {hole} is locked. Ask an admin to change it.")
+        raise HttpError(423, f"Hole {hole} is locked. Ask a course official to change it.")
 
     try:
         store().adjust(player_id, hole, field, delta, by=me["id"], admin_edit=acting_for_other)
@@ -409,6 +411,22 @@ def admin_rename(req: Request, player_id: str):
     return {"ok": True}
 
 
+@route("POST", r"/api/admin/players/(?P<player_id>[a-f0-9]+)/admin")
+def admin_set_admin(req: Request, player_id: str):
+    """Body: {is_admin}. Promote a player (an admin had to head home) or step one down. You
+    can't demote yourself, so there's always at least one admin."""
+    me = req.admin()
+    flag = req.body.get("is_admin")
+    if not isinstance(flag, bool):
+        raise HttpError(400, "is_admin must be true or false")
+    if player_id == me["id"] and not flag:
+        raise HttpError(400, "Another course official has to remove you.")
+    if not store().get_player(player_id):
+        raise HttpError(404, "no such player")
+    store().set_admin(player_id, flag)
+    return {"ok": True}
+
+
 @route("POST", r"/api/admin/players/(?P<player_id>[a-f0-9]+)/reset-link")
 def admin_reset_link(req: Request, player_id: str):
     req.admin()
@@ -434,28 +452,26 @@ def _geo():
     return boto3.client("geo-places")
 
 
-def geocode(text: str) -> dict | None:
-    """Best address match near the course, or None. Stored, so IntendedUse=Storage."""
+def find_place(text: str) -> dict | None:
+    """Best match for a bar name (or an address) near the course, or None. The result is
+    stored, so IntendedUse=Storage."""
     holes = schedule()["holes"]
     lat = sum(h["latitude"] for h in holes) / len(holes)
     lon = sum(h["longitude"] for h in holes) / len(holes)
-    items = (
-        _geo()
-        .geocode(
-            QueryText=text,
-            MaxResults=1,
-            BiasPosition=[lon, lat],
-            Filter={"IncludeCountries": ["USA"]},
-            IntendedUse="Storage",
-        )
-        .get("ResultItems")
+    resp = _geo().search_text(
+        QueryText=text, MaxResults=1, BiasPosition=[lon, lat], IntendedUse="Storage"
     )
+    items = resp.get("ResultItems")
     if not items:
         return None
     it = items[0]
-    label = it.get("Address", {}).get("Label") or text
+    name = re.sub(r"'S\b", "'s", html.unescape(it.get("Title") or text))  # "Sam&#X27;S Pizza"
+    label = re.sub(r"'S\b", "'s", html.unescape(it.get("Address", {}).get("Label") or name))
+    address = label.removeprefix(f"{name}, ").removesuffix(", United States")
     return {
-        "address": label.removesuffix(", United States"),
+        # An address match has the address as its title; name it after the street.
+        "name": name[:60] if name != label else _street(address),
+        "address": address,
         "latitude": round(it["Position"][1], 5),
         "longitude": round(it["Position"][0], 5),
     }
@@ -469,22 +485,22 @@ def _near_course(lat: float, lon: float) -> tuple[dict, float]:
     )
 
 
-@route("POST", "/api/admin/geocode")
-def admin_geocode(req: Request):
-    """Look up a substitute bar's address so the admin can check it before swapping."""
+@route("POST", "/api/admin/lookup")
+def admin_lookup(req: Request):
+    """Find a substitute bar by name so the admin can check it before swapping."""
     req.admin()
     text = " ".join(str(req.body.get("query") or "").split())
     if not text or len(text) > MAX_ADDRESS:
-        raise HttpError(400, f"Address must be 1-{MAX_ADDRESS} characters.")
+        raise HttpError(400, f"Search must be 1-{MAX_ADDRESS} characters.")
     try:
-        found = geocode(text)
+        found = find_place(text)
     except Exception as e:  # any lookup failure: let the admin retry or pick a backup
-        raise HttpError(502, "Address lookup failed. Try again, or pick a backup bar.") from e
+        raise HttpError(502, "Lookup failed. Try again, or pick a backup bar.") from e
     if not found:
-        raise HttpError(404, "Couldn't find that address.")
+        raise HttpError(404, "Couldn't find that. Try the full name or a street address.")
     near, dist = _near_course(found["latitude"], found["longitude"])
     if dist > MAX_FROM_COURSE_M:
-        raise HttpError(400, f"That's {dist / 1609:.1f} mi from the course. Check the address.")
+        raise HttpError(400, f"Found {found['name']}, but it's {dist / 1609:.1f} mi away.")
     return {**found, "near": {"hole": near["hole"], "name": near["name"], "dist_m": round(dist)}}
 
 

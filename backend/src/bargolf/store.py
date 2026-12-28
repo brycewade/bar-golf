@@ -116,6 +116,17 @@ class Store:
         )
         return _player_from_item(profile)
 
+    def set_admin(self, player_id: str, is_admin: bool) -> None:
+        try:
+            self.table.update_item(
+                Key={"pk": f"PLAYER#{player_id}", "sk": "PROFILE"},
+                UpdateExpression="SET is_admin = :a",
+                ConditionExpression="attribute_exists(pk)",
+                ExpressionAttributeValues={":a": is_admin},
+            )
+        except ClientError as e:
+            _raise_conflict(e)
+
     def rename_player(self, player_id: str, name: str) -> None:
         try:
             self.table.update_item(

@@ -70,7 +70,7 @@ function Scorecard({ row, current }) {
     <div className="scorecard">
       {nine(1)}
       {nine(10)}
-      <div className="muted tiny">Faded 1 = not recorded (+1) · * = corrected by an admin</div>
+      <div className="muted tiny">Faded 1 = not recorded (+1) · * = corrected by a course official</div>
     </div>
   )
 }

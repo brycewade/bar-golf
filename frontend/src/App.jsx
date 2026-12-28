@@ -98,7 +98,7 @@ export default function App({ signedInVia }) {
   // Logging out forgets this phone's link and, if Find me is on, turns it off (which deletes
   // the stored spot), since the app won't be sending any more updates.
   const logout = () => {
-    if (!window.confirm("Log out? To sign back in you'll need your QR code or a new link from an admin.")) return
+    if (!window.confirm("Log out? To sign back in you'll need your QR code or a new link from a course official.")) return
     const off = sharing ? api('PUT', '/me/sharing', { enabled: false }).catch(() => {}) : Promise.resolve()
     off.then(() => {
       clearToken()
@@ -304,7 +304,7 @@ function Shell({ me, children }) {
           <h1>Bar Golf</h1>
           <div className="subtitle">Iowa City · Dec 30, 2026</div>
         </div>
-        {me && <div className="whoami">{me.name}{me.is_admin && <span className="chip gold">Admin</span>}</div>}
+        {me && <div className="whoami">{me.name}{me.is_admin && <span className="chip gold">Course Official</span>}</div>}
       </header>
       {children}
     </div>
@@ -319,8 +319,8 @@ function SignedOut() {
         <section className="card center">
           <div className="big-emoji">❄️⛳🍺</div>
           <h2>Welcome to the course</h2>
-          <p>Scan the QR code from one of the admins to sign in as yourself.</p>
-          <p className="muted">If your link stopped working, an admin can give you a new one.</p>
+          <p>Scan the QR code from one of the course officials to sign in as yourself.</p>
+          <p className="muted">If your link stopped working, a course official can give you a new one.</p>
           <button className="btn ghost" onClick={() => setShowRules(!showRules)}>
             {showRules ? 'Hide the rules' : 'Read the rules'}
           </button>

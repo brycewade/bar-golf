@@ -58,7 +58,7 @@ export default function ScorePad({ state, playerId, hole, now, act, admin, barNa
             <span className={`score-num ${rec.score < 0 ? 'under' : rec.score > 0 ? 'over' : ''}`}>
               {fmtScore(rec.score)}
             </span>
-            {rec.admin_edited && <span className="chip">✓ Corrected by admin</span>}
+            {rec.admin_edited && <span className="chip">✓ Corrected by a course official</span>}
           </div>
           {ITEMS.map((it) => (
             <div key={it.field} className="counter">
@@ -91,8 +91,8 @@ export default function ScorePad({ state, playerId, hole, now, act, admin, barNa
       <div className="muted small center">
         {locked
           ? admin
-            ? '🔒 Locked for players. Admins can still edit.'
-            : '🔒 Locked. Ask an admin to change it.'
+            ? '🔒 Locked for players. Course officials can still edit.'
+            : '🔒 Locked. Ask a course official to change it.'
           : lockAt
             ? `Locks at ${fmtTime(lockAt, state.schedule.timeZone)}`
             : null}

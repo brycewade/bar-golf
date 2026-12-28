@@ -54,7 +54,7 @@ export default function Admin({ state, schedule, now, act }) {
             <li key={p.id}>
               <div className="row between">
                 <span className="name">
-                  {p.name} {p.is_admin && <span className="chip gold">Admin</span>}
+                  {p.name} {p.is_admin && <span className="chip gold">Course Official</span>}
                 </span>
                 <span className="row">
                   <button className="btn small" onClick={() => setQr({ title: p.name, link: p.link, note: `Scan to play as ${p.name}` })}>
@@ -63,7 +63,14 @@ export default function Admin({ state, schedule, now, act }) {
                   <button className="btn small" onClick={() => setEditing(editing === p.id ? null : p.id)}>
                     Scores
                   </button>
-                  <PlayerMenu player={p} run={run} reload={loadRoster} showQr={setQr} find={() => setFinding(p.id)} />
+                  <PlayerMenu
+                    player={p}
+                    isMe={p.id === state.me.id}
+                    run={run}
+                    reload={loadRoster}
+                    showQr={setQr}
+                    find={() => setFinding(p.id)}
+                  />
                 </span>
               </div>
               {finding === p.id && (
@@ -262,7 +269,6 @@ function SwapBar({ state, schedule, act, run }) {
   const [hole, setHole] = useState(() => Math.min(Math.max(cur + 1, 1), 18))
   const h = schedule.holes[hole - 1]
   const [choice, setChoice] = useState('') // '' = keep this bar, a backup's name, or CUSTOM
-  const [name, setName] = useState('')
   const [query, setQuery] = useState('')
   const [found, setFound] = useState(null)
   const [time, setTime] = useState(h.startTimeLocal)
@@ -279,9 +285,10 @@ function SwapBar({ state, schedule, act, run }) {
 
   const body = {}
   let newName = null
-  if (choice === CUSTOM && found && name.trim()) {
-    Object.assign(body, { name, address: found.address, latitude: found.latitude, longitude: found.longitude })
-    newName = name.trim()
+  if (choice === CUSTOM && found) {
+    const { name, address, latitude, longitude } = found
+    Object.assign(body, { name, address, latitude, longitude })
+    newName = name
   } else if (choice && choice !== CUSTOM) {
     body.alternate = choice
     newName = choice
@@ -291,7 +298,7 @@ function SwapBar({ state, schedule, act, run }) {
 
   const lookup = async () => {
     setFound(null)
-    const f = await run(() => api('POST', '/admin/geocode', { query }))
+    const f = await run(() => api('POST', '/admin/lookup', { query }))
     if (f) setFound(f)
   }
   const submit = async () => {
@@ -300,7 +307,6 @@ function SwapBar({ state, schedule, act, run }) {
     const ok = await run(() => act('POST', `/admin/holes/${hole}/swap`, body))
     if (ok) {
       setChoice('')
-      setName('')
       setQuery('')
       setFound(null)
     }
@@ -348,7 +354,6 @@ function SwapBar({ state, schedule, act, run }) {
       )}
       {choice === CUSTOM && (
         <>
-          <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Bar name" maxLength={60} />
           <div className="row">
             <input
               className="grow"
@@ -357,7 +362,8 @@ function SwapBar({ state, schedule, act, run }) {
                 setQuery(e.target.value)
                 setFound(null)
               }}
-              placeholder="Street address"
+              onKeyDown={(e) => e.key === 'Enter' && query.trim() && lookup()}
+              placeholder="Bar name"
               maxLength={160}
             />
             <button className="btn" disabled={!query.trim()} onClick={lookup}>
@@ -366,8 +372,8 @@ function SwapBar({ state, schedule, act, run }) {
           </div>
           {found && (
             <p className="found small">
-              <MapLink place={{ name: name || found.address, latitude: found.latitude, longitude: found.longitude }}>
-                📍 {found.address}
+              <MapLink place={found}>
+                📍 <strong>{found.name}</strong>, {found.address}
               </MapLink>{' '}
               <span className="muted">
                 ({fmtDistance(found.near.dist_m)} from {found.near.name})
@@ -432,7 +438,7 @@ function AddPlayer({ onAdded, run }) {
   )
 }
 
-function PlayerMenu({ player, run, reload, showQr, find }) {
+function PlayerMenu({ player, isMe, run, reload, showQr, find }) {
   const rename = () => {
     const name = prompt(`New name for ${player.name}:`, player.name)
     if (name && name.trim() !== player.name) run(() => api('PATCH', `/admin/players/${player.id}`, { name }).then(reload))
@@ -445,6 +451,12 @@ function PlayerMenu({ player, run, reload, showQr, find }) {
         showQr({ title: player.name, link: r.link, note: `Scan to play as ${player.name}` })
       }),
     )
+  const setAdmin = (flag) =>
+    confirm(
+      flag
+        ? `Make ${player.name} a course official? They can run the round, fix scores, swap bars, message everyone and check on people.`
+        : `Remove ${player.name} as a course official?`,
+    ) && run(() => api('POST', `/admin/players/${player.id}/admin`, { is_admin: flag }).then(reload))
   return (
     <details className="menu">
       <summary className="btn small ghost">⋯</summary>
@@ -460,6 +472,16 @@ function PlayerMenu({ player, run, reload, showQr, find }) {
         </button>
         <button className="btn small" onClick={rename}>Rename</button>
         <button className="btn small" onClick={reset}>New link</button>
+        {!player.is_admin && (
+          <button className="btn small" onClick={() => setAdmin(true)}>
+            🔑 Make course official
+          </button>
+        )}
+        {player.is_admin && !isMe && (
+          <button className="btn small" onClick={() => setAdmin(false)}>
+            Remove as course official
+          </button>
+        )}
       </div>
     </details>
   )

@@ -36,7 +36,7 @@ export default function Settings({ me, schedule, geo, gpsOn, toggleGps, toggleSh
           <p>
             Signed in as <strong>{me.name}</strong>.
           </p>
-          <p className="muted small">Lost your link or switching phones? Ask an admin for a new QR code.</p>
+          <p className="muted small">Lost your link or switching phones? Ask a course official for a new QR code.</p>
           <button className="btn ghost block" onClick={logout}>
             Done golfing? Log out
           </button>
@@ -85,9 +85,9 @@ function LocationSettings({ gpsOn, toggleGps, sharing, toggleSharing, geo, sched
           <div className="small grow">
             <strong>🐈 Find me if I get lost</strong>
             <div className="muted tiny">
-              Herding cats is hard. {sharing ? 'Admins can see' : 'Let the admins see'} where you last had the
+              Herding cats is hard. {sharing ? 'Course officials can see' : 'Let the course officials see'} where you last had the
               app open.{' '}
-              Only within ½ mile of a course bar, only your latest spot, deleted after the event. If an admin checks on you, you'll get a note saying who.
+              Only within ½ mile of a course bar, only your latest spot, deleted after the event. If a course official checks on you, you'll get a note saying who.
             </div>
           </div>
           <Switch on={sharing} onClick={toggleSharing} label="Find me if I get lost" />
