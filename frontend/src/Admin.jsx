@@ -36,6 +36,7 @@ export default function Admin({ state, schedule, now, act }) {
     <>
       {msg && <div className="banner error">{msg}</div>}
       <RoundControl state={state} schedule={schedule} act={act} run={run} />
+      <SwapBar state={state} schedule={schedule} act={act} run={run} />
       <GroupMessage state={state} schedule={schedule} act={act} run={run} />
       <AddPlayer
         onAdded={(p) => {
@@ -252,6 +253,148 @@ function RoundControl({ state, schedule, act, run }) {
       <p className="muted tiny">Holes lock for players {state.lock_minutes} minutes after the round moves on.</p>
     </section>
   )
+}
+
+// "Wilder is closed!" Swap in a backup bar (or anywhere, by address) and/or move a hole's start
+// time. The server posts a group message about it.
+function SwapBar({ state, schedule, act, run }) {
+  const cur = state.event.current_hole
+  const [hole, setHole] = useState(() => Math.min(Math.max(cur + 1, 1), 18))
+  const h = schedule.holes[hole - 1]
+  const [choice, setChoice] = useState('') // '' = keep this bar, a backup's name, or CUSTOM
+  const [name, setName] = useState('')
+  const [query, setQuery] = useState('')
+  const [found, setFound] = useState(null)
+  const [time, setTime] = useState(h.startTimeLocal)
+  const tz = schedule.timeZone
+
+  const pick = (n) => {
+    setHole(n)
+    setChoice('')
+    setFound(null)
+    setTime(schedule.holes[n - 1].startTimeLocal)
+  }
+  const onCourse = new Set(schedule.holes.map((x) => x.name))
+  const alts = (schedule.alternates || []).filter((a) => !onCourse.has(a.name))
+
+  const body = {}
+  let newName = null
+  if (choice === CUSTOM && found && name.trim()) {
+    Object.assign(body, { name, address: found.address, latitude: found.latitude, longitude: found.longitude })
+    newName = name.trim()
+  } else if (choice && choice !== CUSTOM) {
+    body.alternate = choice
+    newName = choice
+  }
+  if (!schedule.test && time && time !== h.startTimeLocal) body.startTimeLocal = time
+  const ready = Object.keys(body).length > 0
+
+  const lookup = async () => {
+    setFound(null)
+    const f = await run(() => api('POST', '/admin/geocode', { query }))
+    if (f) setFound(f)
+  }
+  const submit = async () => {
+    const what = [newName && `${h.name} → ${newName}`, body.startTimeLocal && `start at ${clock(body.startTimeLocal)}`]
+    if (!confirm(`Hole ${hole}: ${what.filter(Boolean).join(', ')}?\n\nEveryone gets a message about it.`)) return
+    const ok = await run(() => act('POST', `/admin/holes/${hole}/swap`, body))
+    if (ok) {
+      setChoice('')
+      setName('')
+      setQuery('')
+      setFound(null)
+    }
+  }
+  const undo = () =>
+    confirm(`Put hole ${hole} back to ${h.swapped_from || h.name} at its planned time? Everyone gets a message.`) &&
+    run(() => act('DELETE', `/admin/holes/${hole}/swap`)).then((ok) => ok && pick(hole))
+
+  return (
+    <section className="card swap">
+      <h3>Swap a bar</h3>
+      <p className="muted tiny">Closed, packed, or running late? Change a hole's bar or start time.</p>
+      <label htmlFor="swap-hole">Hole</label>
+      <select id="swap-hole" value={hole} onChange={(e) => pick(Number(e.target.value))}>
+        {schedule.holes.map((x) => (
+          <option key={x.hole} value={x.hole}>
+            {x.hole} · {fmtTime(x.start, tz)} · {x.name}
+          </option>
+        ))}
+      </select>
+      {h.swapped_by && (
+        <div className="row between small">
+          <span className="muted">
+            Changed by {h.swapped_by}
+            {h.swapped_from ? ` (planned: ${h.swapped_from})` : ''}
+          </span>
+          <button className="btn ghost small" onClick={undo}>
+            ↩️ Undo
+          </button>
+        </div>
+      )}
+
+      <label htmlFor="swap-bar">New bar</label>
+      <select id="swap-bar" value={choice} onChange={(e) => setChoice(e.target.value)}>
+        <option value="">Keep {h.name}</option>
+        {alts.map((a) => (
+          <option key={a.name} value={a.name}>
+            {a.name} · {a.note}
+          </option>
+        ))}
+        <option value={CUSTOM}>Somewhere else…</option>
+      </select>
+      {choice && choice !== CUSTOM && (
+        <p className="small muted">📍 {alts.find((a) => a.name === choice)?.address}</p>
+      )}
+      {choice === CUSTOM && (
+        <>
+          <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Bar name" maxLength={60} />
+          <div className="row">
+            <input
+              className="grow"
+              value={query}
+              onChange={(e) => {
+                setQuery(e.target.value)
+                setFound(null)
+              }}
+              placeholder="Street address"
+              maxLength={160}
+            />
+            <button className="btn" disabled={!query.trim()} onClick={lookup}>
+              Look up
+            </button>
+          </div>
+          {found && (
+            <p className="found small">
+              <MapLink place={{ name: name || found.address, latitude: found.latitude, longitude: found.longitude }}>
+                📍 {found.address}
+              </MapLink>{' '}
+              <span className="muted">
+                ({fmtDistance(found.near.dist_m)} from {found.near.name})
+              </span>
+            </p>
+          )}
+        </>
+      )}
+
+      {!schedule.test && (
+        <>
+          <label htmlFor="swap-time">Start time</label>
+          <input id="swap-time" type="time" value={time} onChange={(e) => setTime(e.target.value)} />
+        </>
+      )}
+      <button className="btn gold block" disabled={!ready} onClick={submit}>
+        Swap and tell everyone
+      </button>
+    </section>
+  )
+}
+
+const CUSTOM = '__custom'
+
+function clock(hhmm) {
+  const [hh, mm] = hhmm.split(':').map(Number)
+  return `${((hh + 11) % 12) + 1}:${String(mm).padStart(2, '0')} ${hh < 12 ? 'AM' : 'PM'}`
 }
 
 function AddPlayer({ onAdded, run }) {

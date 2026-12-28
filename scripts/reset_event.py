@@ -1,6 +1,6 @@
 """Wipe rehearsal data before the real event.
 
-Deletes the round state, every score, every group message and every non-admin player
+Deletes the round state, every score, every group message, any bar swaps, and every non-admin player
 (and their links). Admins keep their links, but their last-seen time and location are
 cleared, any "checked on you" note is removed, and sharing is turned off. The spectator
 link is kept.
@@ -44,8 +44,8 @@ def main():
 
     def is_rehearsal_data(i: dict) -> bool:
         pk, sk = i["pk"], i["sk"]
-        if pk in ("EVENT", "MSG") or sk.startswith("HOLE#"):
-            return True  # round state, messages, every score
+        if pk in ("EVENT", "MSG", "COURSE") or sk.startswith("HOLE#"):
+            return True  # round state, messages, bar swaps, every score
         if sk == "PROFILE":
             return pk not in admin_pks  # non-admin players
         if pk.startswith("TOKEN#") and i.get("kind") == "player":
@@ -60,7 +60,10 @@ def main():
     msgs = sum(1 for i in doomed if i["pk"] == "MSG")
     print(f"Table {out}:")
     print(f"  delete {len(players)} players: {', '.join(players) or '-'}")
+    swaps = sum(1 for i in doomed if i["pk"] == "COURSE")
     print(f"  delete {holes} hole scores, {msgs} messages, and the round state")
+    if swaps:
+        print("  undo bar swaps (back to the planned course)")
     print(f"  keep admins: {', '.join(admins)} (clear last seen and location)")
     if input('Type "reset" to continue: ').strip() != "reset":
         print("Cancelled.")

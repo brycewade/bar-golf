@@ -9,6 +9,8 @@ Items:
   pk=TOKEN#<token>  sk=TOKEN      kind (player|viewer), player_id
   pk=VIEWER         sk=LINK       token
   pk=MSG            sk=<iso>#<id> text, author, created_at
+  pk=COURSE         sk=SWAPS      swaps {"7": {name, address, latitude, longitude,
+                                  startTimeLocal, by, at}} (admin bar swaps during the event)
 """
 
 import secrets
@@ -72,7 +74,7 @@ class Store:
                     rec["admin_edited"] = bool(it.get("admin_edited", False))
                     records.setdefault(pid, {})[int(sk.removeprefix("HOLE#"))] = rec
         players.sort(key=lambda p: p["name"].lower())
-        messages.sort(key=lambda m: m["created_at"], reverse=True)
+        messages.sort(key=lambda m: m["id"], reverse=True)
         return event, players, records, messages
 
     def get_event(self) -> EventState:
@@ -214,12 +216,34 @@ class Store:
         except ClientError as e:
             _raise_conflict(e)
 
+    # ---- course swaps --------------------------------------------------------
+
+    def get_swaps(self) -> dict[int, dict]:
+        it = self.table.get_item(Key={"pk": "COURSE", "sk": "SWAPS"}).get("Item")
+        return {int(h): _plain(s) for h, s in (it or {}).get("swaps", {}).items()}
+
+    def set_swap(self, hole: int, swap: dict | None) -> None:
+        """Replace (or with None, remove) one hole's swap. Read-modify-write is fine here:
+        only the three admins ever write it, and rarely."""
+        swaps = {
+            str(h): {k: Decimal(str(v)) if isinstance(v, float) else v for k, v in s.items()}
+            for h, s in self.get_swaps().items()
+        }
+        if swap is None:
+            swaps.pop(str(hole), None)
+        else:
+            swaps[str(hole)] = {
+                k: Decimal(str(v)) if isinstance(v, float) else v for k, v in swap.items()
+            }
+        self.table.put_item(Item={"pk": "COURSE", "sk": "SWAPS", "swaps": swaps})
+
     # ---- messages ------------------------------------------------------------
 
     def add_message(self, text: str, author: str) -> dict:
-        t = _iso(now())
-        item = {"pk": "MSG", "sk": f"{t}#{uuid.uuid4().hex[:8]}", "text": text, "author": author}
-        item["created_at"] = t
+        t = now()
+        # Microseconds in the key keep messages sent in the same second in order.
+        sk = f"{t.isoformat(timespec='microseconds')}#{uuid.uuid4().hex[:8]}"
+        item = {"pk": "MSG", "sk": sk, "text": text, "author": author, "created_at": _iso(t)}
         self.table.put_item(Item=item)
         return _message_from_item(item)
 

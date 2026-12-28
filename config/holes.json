@@ -229,5 +229,56 @@
       "longitude": -91.53348,
       "geocodeMatch": "125 S Dubuque St, Iowa City, IA 52240-4000, United States (PointAddress)"
     }
+  ],
+  "alternates": [
+    {
+      "name": "Deadwood Tavern",
+      "address": "6 S Dubuque St, Iowa City, IA 52240",
+      "latitude": 41.66093,
+      "longitude": -91.53276,
+      "note": "Opens 11:00"
+    },
+    {
+      "name": "Micky's Irish Pub",
+      "address": "11 S Dubuque St, Iowa City, IA 52240",
+      "latitude": 41.66081,
+      "longitude": -91.53342,
+      "note": "Opens 11:00"
+    },
+    {
+      "name": "The Green House",
+      "address": "505 E Washington St, Iowa City, IA 52240",
+      "latitude": 41.65982,
+      "longitude": -91.52846,
+      "note": "10:00-22:00"
+    },
+    {
+      "name": "Dublin Underground",
+      "address": "5 S Dubuque St, Iowa City, IA 52240",
+      "latitude": 41.66097,
+      "longitude": -91.53336,
+      "note": "Opens about 15:00, cash only"
+    },
+    {
+      "name": "Sam's Pizza",
+      "address": "441 S Gilbert St, Iowa City, IA 52240",
+      "latitude": 41.65603,
+      "longitude": -91.53052,
+      "note": "Bar opens 15:00"
+    },
+    {
+      "name": "The Box Sports Lounge",
+      "address": "525 S Gilbert St, Iowa City, IA 52240",
+      "latitude": 41.65468,
+      "longitude": -91.53052,
+      "note": "Opens 15:00-16:00"
+    },
+    {
+      "name": "Tequila Cowgirl",
+      "address": "347 S Gilbert St, Iowa City, IA 52240",
+      "latitude": 41.65699,
+      "longitude": -91.53046,
+      "note": "Opens 18:00"
+    }
   ]
 }

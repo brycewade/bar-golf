@@ -28,6 +28,13 @@ data "aws_iam_policy_document" "lambda" {
     resources = [aws_dynamodb_table.this.arn]
   }
 
+  # Admins look up a substitute bar's address when swapping one mid-round.
+  statement {
+    sid       = "Geocode"
+    actions   = ["geo-places:Geocode"]
+    resources = ["arn:aws:geo-places:${var.region}::provider/default"]
+  }
+
   statement {
     sid       = "Logs"
     actions   = ["logs:CreateLogStream", "logs:PutLogEvents"]

@@ -204,6 +204,7 @@ function ScheduleList({ schedule, current, finished, tz }) {
                 </MapLink>
                 {h.mealDurationMinutes ? ' 🍽️' : ''}
                 {h.reminder ? ' 🔔' : ''}
+                {h.swapped_from && <span className="was muted">instead of {h.swapped_from}</span>}
               </span>
               <span className="muted">{fmtTime(h.start, tz)}</span>
             </li>

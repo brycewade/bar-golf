@@ -219,3 +219,70 @@ def test_group_messages(env, admin):
 
     call(env, "POST", "/api/admin/messages/delete", admin, {"id": msgs[0]["id"]})
     assert call(env, "GET", "/api/state", todd)[1]["messages"] == []
+
+
+def test_swap_a_bar(env, admin, monkeypatch):
+    p = call(env, "POST", "/api/admin/players", admin, {"name": "Todd"})[1]
+    todd = token_of(p["link"])
+
+    def hole(n):
+        return call(env, "GET", "/api/state", todd)[1]["schedule"]["holes"][n - 1]
+
+    planned = hole(7)
+    assert planned["name"] == "Wilder" and planned["startTimeLocal"] == "16:20"
+    swap = "/api/admin/holes/7/swap"
+    assert call(env, "POST", swap, todd, {"alternate": "Deadwood Tavern"})[0] == 403
+    assert call(env, "POST", swap, admin, {"alternate": "Nope"})[0] == 400
+    assert call(env, "POST", swap, admin, {})[0] == 400
+
+    # a backup bar: everyone sees the new bar and gets a message
+    status, state = call(env, "POST", swap, admin, {"alternate": "Deadwood Tavern"})
+    assert status == 200
+    h = state["schedule"]["holes"][6]
+    assert h["name"] == "Deadwood Tavern" and h["swapped_from"] == "Wilder"
+    assert h["startTimeLocal"] == "16:20" and "note" not in h
+    moved = "Hole 7 moved: Wilder → Deadwood Tavern (6 S Dubuque St)."
+    assert state["messages"][0]["text"] == moved
+    assert call(env, "POST", swap, admin, {"alternate": "Deadwood Tavern"})[0] == 400  # no-op
+
+    # new times have to stay in order: after hole 6 (15:45), before hole 8 (16:55)
+    bad = call(env, "POST", swap, admin, {"startTimeLocal": "17:30"})
+    assert bad[0] == 400 and "after hole 6 (3:45 PM) and before hole 8 (4:55 PM)" in bad[1]["error"]
+    assert call(env, "POST", swap, admin, {"startTimeLocal": "4:40"})[0] == 400
+    status, state = call(env, "POST", swap, admin, {"startTimeLocal": "16:40"})
+    assert hole(7)["startTimeLocal"] == "16:40" and hole(7)["name"] == "Deadwood Tavern"
+    assert state["messages"][0]["text"] == "Hole 7 (Deadwood Tavern) now starts at 4:40 PM."
+    # hole 18 can move but must stay before the 00:30 finish
+    last = "/api/admin/holes/18/swap"
+    assert call(env, "POST", last, admin, {"startTimeLocal": "00:15"})[0] == 200
+    assert call(env, "POST", last, admin, {"startTimeLocal": "00:45"})[0] == 400
+
+    # somewhere else: look up the address first, then swap with what was found
+    monkeypatch.setattr(
+        env,
+        "geocode",
+        lambda q: {"address": "1 Main St, Iowa City, IA", "latitude": 41.66, "longitude": -91.53},
+    )
+    found = call(env, "POST", "/api/admin/geocode", admin, {"query": "1 main st"})[1]
+    assert found["near"]["dist_m"] < 1000
+    body = {"name": "Pop-up Bar", **{k: found[k] for k in ("address", "latitude", "longitude")}}
+    state = call(env, "POST", swap, admin, body)[1]
+    assert state["messages"][0]["text"] == "Hole 7 moved: Deadwood Tavern → Pop-up Bar (1 Main St)."
+    assert hole(7)["swapped_from"] == "Wilder" and hole(7)["startTimeLocal"] == "16:40"
+    far = {**body, "latitude": 41.9}
+    assert call(env, "POST", swap, admin, far)[0] == 400
+    monkeypatch.setattr(env, "geocode", lambda q: {**found, "latitude": 42.5})
+    assert call(env, "POST", "/api/admin/geocode", admin, {"query": "x"})[0] == 400
+
+    # Find me uses the swapped bar
+    call(env, "PUT", "/api/me/sharing", todd, {"enabled": True})
+    here = {"latitude": 41.66, "longitude": -91.53, "accuracy": 5}
+    call(env, "POST", "/api/location", todd, here)
+    loc = call(env, "POST", f"/api/admin/players/{p['id']}/find", admin)[1]["location"]
+    assert loc["near_name"] == "Pop-up Bar"
+
+    # undo puts the planned bar and time back
+    state = call(env, "DELETE", swap, admin)[1]
+    assert hole(7) == planned
+    assert state["messages"][0]["text"] == "Hole 7 is back at Wilder (210 S Dubuque St), 4:20 PM."
+    assert call(env, "DELETE", swap, admin)[0] == 400

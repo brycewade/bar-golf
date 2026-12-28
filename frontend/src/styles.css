@@ -269,7 +269,8 @@ p {
   opacity: 0.45;
 }
 
-input {
+input,
+select {
   font-size: 1rem; /* 16px stops iOS zooming on focus */
   padding: 0.7rem 0.8rem;
   border-radius: 12px;
@@ -882,4 +883,22 @@ textarea {
 }
 .reminder.card {
   margin-top: 0;
+}
+
+.swap label {
+  display: block;
+  margin: 0.6rem 0 0.25rem;
+  font-weight: 700;
+  font-size: 0.9rem;
+}
+.swap select,
+.swap input {
+  width: 100%;
+}
+.swap .found {
+  margin: 0.4rem 0;
+}
+.was {
+  display: block;
+  font-size: 0.8rem;
 }

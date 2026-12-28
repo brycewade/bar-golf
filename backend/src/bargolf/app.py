@@ -12,6 +12,8 @@ from datetime import datetime, timedelta
 from functools import cache
 from pathlib import Path
 
+import boto3
+
 from . import scoring
 from .scoring import FIELDS, HOLES
 from .store import Conflict, Store, now
@@ -39,8 +41,33 @@ def store() -> Store:
 
 @cache
 def schedule() -> dict:
+    """The planned course, as bundled at build time."""
     path = os.environ.get("HOLES_FILE") or PKG_DIR / "holes.json"
     return json.loads(Path(path).read_text())
+
+
+SWAP_FIELDS = ("name", "address", "latitude", "longitude", "startTimeLocal")
+
+
+def course() -> dict:
+    """The planned course with any admin swaps (bar and/or start time) applied."""
+    base = schedule()
+    swaps = store().get_swaps()
+    if not swaps:
+        return base
+    holes = []
+    for h in base["holes"]:
+        s = swaps.get(h["hole"])
+        if s:
+            changed = {k: s[k] for k in SWAP_FIELDS if k in s}
+            if "name" in changed:
+                # The planned bar's notes and links don't describe the substitute.
+                h = {k: v for k, v in h.items() if k not in ("note", "sourceUrl", "geocodeMatch")}
+                changed["swapped_from"] = h["name"]
+            changed["swapped_by"] = s.get("by")
+            h = {**h, **changed}
+        holes.append(h)
+    return {**base, "holes": holes}
 
 
 def handler(event, _context):
@@ -162,7 +189,7 @@ def build_state(me: dict | None) -> dict:
             "finished_at": _iso(event.finished_at) if event.finished_at else None,
             "locks": locks,
         },
-        "schedule": schedule(),
+        "schedule": course(),
         "players": rows,
     }
 
@@ -281,10 +308,7 @@ def post_location(req: Request):
 
 def nearest_bar(lat: float, lon: float) -> tuple[int, float]:
     return min(
-        (
-            (h["hole"], _meters(lat, lon, h["latitude"], h["longitude"]))
-            for h in schedule()["holes"]
-        ),
+        ((h["hole"], _meters(lat, lon, h["latitude"], h["longitude"])) for h in course()["holes"]),
         key=lambda x: x[1],
     )
 
@@ -367,7 +391,7 @@ def admin_find(req: Request, player_id: str):
             result = "sharing_off"
         store().record_lookup(p["id"], me["name"], now(), result)
     if loc:
-        names = {h["hole"]: h["name"] for h in schedule()["holes"]}
+        names = {h["hole"]: h["name"] for h in course()["holes"]}
         loc = {**loc, "near_name": names.get(loc["near_hole"])}
     return {
         "id": p["id"],
@@ -395,6 +419,211 @@ def admin_reset_link(req: Request, player_id: str):
 def admin_reset_viewer(req: Request):
     req.admin()
     return {"viewer_link": req.link("view", store().viewer_token(reset=True))}
+
+
+# ---- swapping a bar mid-round ---------------------------------------------------
+
+# A substitute has to be near the course; this also catches a geocoder match in the wrong town.
+MAX_FROM_COURSE_M = 5000
+MAX_ADDRESS = 160
+TIME_RX = re.compile(r"^([01]\d|2[0-3]):[0-5]\d$")
+
+
+@cache
+def _geo():
+    return boto3.client("geo-places")
+
+
+def geocode(text: str) -> dict | None:
+    """Best address match near the course, or None. Stored, so IntendedUse=Storage."""
+    holes = schedule()["holes"]
+    lat = sum(h["latitude"] for h in holes) / len(holes)
+    lon = sum(h["longitude"] for h in holes) / len(holes)
+    items = (
+        _geo()
+        .geocode(
+            QueryText=text,
+            MaxResults=1,
+            BiasPosition=[lon, lat],
+            Filter={"IncludeCountries": ["USA"]},
+            IntendedUse="Storage",
+        )
+        .get("ResultItems")
+    )
+    if not items:
+        return None
+    it = items[0]
+    label = it.get("Address", {}).get("Label") or text
+    return {
+        "address": label.removesuffix(", United States"),
+        "latitude": round(it["Position"][1], 5),
+        "longitude": round(it["Position"][0], 5),
+    }
+
+
+def _near_course(lat: float, lon: float) -> tuple[dict, float]:
+    """Closest planned bar and the distance to it."""
+    return min(
+        ((h, _meters(lat, lon, h["latitude"], h["longitude"])) for h in schedule()["holes"]),
+        key=lambda x: x[1],
+    )
+
+
+@route("POST", "/api/admin/geocode")
+def admin_geocode(req: Request):
+    """Look up a substitute bar's address so the admin can check it before swapping."""
+    req.admin()
+    text = " ".join(str(req.body.get("query") or "").split())
+    if not text or len(text) > MAX_ADDRESS:
+        raise HttpError(400, f"Address must be 1-{MAX_ADDRESS} characters.")
+    try:
+        found = geocode(text)
+    except Exception as e:  # any lookup failure: let the admin retry or pick a backup
+        raise HttpError(502, "Address lookup failed. Try again, or pick a backup bar.") from e
+    if not found:
+        raise HttpError(404, "Couldn't find that address.")
+    near, dist = _near_course(found["latitude"], found["longitude"])
+    if dist > MAX_FROM_COURSE_M:
+        raise HttpError(400, f"That's {dist / 1609:.1f} mi from the course. Check the address.")
+    return {**found, "near": {"hole": near["hole"], "name": near["name"], "dist_m": round(dist)}}
+
+
+@route("POST", r"/api/admin/holes/(?P<hole>\d+)/swap")
+def admin_swap(req: Request, hole: str):
+    """Body: {alternate} (a backup bar by name) or {name, address, latitude, longitude}, and/or
+    {startTimeLocal: "HH:MM"}. Everyone gets a group message about it."""
+    me = req.admin()
+    n = _hole(hole)
+    body = req.body
+    current = course()["holes"][n - 1]
+    swap = dict(store().get_swaps().get(n, {}))
+
+    bar = None
+    if body.get("alternate"):
+        alts = {a["name"]: a for a in schedule().get("alternates", [])}
+        a = alts.get(body["alternate"])
+        if not a:
+            raise HttpError(400, "Unknown backup bar.")
+        bar = {k: a[k] for k in ("name", "address", "latitude", "longitude")}
+    elif body.get("name"):
+        address = " ".join(str(body.get("address") or "").split())
+        if not address or len(address) > MAX_ADDRESS:
+            raise HttpError(400, f"Address must be 1-{MAX_ADDRESS} characters.")
+        lat, lon = _num(body.get("latitude"), "latitude"), _num(body.get("longitude"), "longitude")
+        if _near_course(lat, lon)[1] > MAX_FROM_COURSE_M:
+            raise HttpError(400, "That spot is too far from the course.")
+        bar = {
+            "name": _bar_name(body["name"]),
+            "address": address,
+            "latitude": round(lat, 5),
+            "longitude": round(lon, 5),
+        }
+    new_time = body.get("startTimeLocal")
+    time_changed = new_time is not None and new_time != current["startTimeLocal"]
+    if bar and bar["name"] == current["name"] and not time_changed:
+        raise HttpError(400, f"{bar['name']} is already hole {n}.")
+    if not bar and not time_changed:
+        raise HttpError(400, "Pick a bar or a new time.")
+    if bar:
+        if bar["name"] == schedule()["holes"][n - 1]["name"]:
+            # Swapping back to the planned bar: drop the bar part of the swap.
+            for k in ("name", "address", "latitude", "longitude"):
+                swap.pop(k, None)
+        else:
+            swap.update(bar)
+
+    if time_changed:
+        if schedule().get("test"):
+            raise HttpError(400, "Test mode sets the times; swap the bar without a time.")
+        _check_time(n, new_time)
+        swap["startTimeLocal"] = new_time
+
+    if not any(k in swap for k in SWAP_FIELDS):
+        store().set_swap(n, None)
+    else:
+        store().set_swap(n, {**swap, "by": me["name"], "at": _iso(now())})
+    after = course()["holes"][n - 1]
+    if after["name"] != current["name"]:
+        text = f"Hole {n} moved: {current['name']} → {after['name']} ({_street(after['address'])})."
+        if after["startTimeLocal"] != current["startTimeLocal"]:
+            text += f" Now starts at {_clock(after['startTimeLocal'])}."
+    else:
+        text = f"Hole {n} ({after['name']}) now starts at {_clock(after['startTimeLocal'])}."
+    store().add_message(text, me["name"])
+    return build_state(me)
+
+
+@route("DELETE", r"/api/admin/holes/(?P<hole>\d+)/swap")
+def admin_unswap(req: Request, hole: str):
+    """Put a hole back to the planned bar and time."""
+    me = req.admin()
+    n = _hole(hole)
+    if n not in store().get_swaps():
+        raise HttpError(400, "That hole hasn't been changed.")
+    store().set_swap(n, None)
+    h = schedule()["holes"][n - 1]
+    where = f"{h['name']} ({_street(h['address'])})"
+    store().add_message(f"Hole {n} is back at {where}, {_clock(h['startTimeLocal'])}.", me["name"])
+    return build_state(me)
+
+
+def _check_time(n: int, new_time) -> None:
+    """A new start time has to keep the holes in order (the app works out which holes fall
+    after midnight from that order) and stay before the finish."""
+    if not isinstance(new_time, str) or not TIME_RX.match(new_time):
+        raise HttpError(400, "Time must be HH:MM.")
+    c = course()
+    times = [h["startTimeLocal"] for h in c["holes"]]
+    times[n - 1] = new_time
+    mins = _timeline(times)
+    finish_date, finish_time = c["finishLocal"].split("T")
+    days = (datetime.fromisoformat(finish_date) - datetime.fromisoformat(c["eventDate"])).days
+    finish = days * 1440 + _minutes(finish_time)
+    gaps = [b - a for a, b in zip(mins, mins[1:] + [finish], strict=True)]
+    if any(not 0 < g <= 360 for g in gaps):
+        before = f"hole {n - 1} ({_clock(times[n - 2])})" if n > 1 else "the start"
+        after = f"hole {n + 1} ({_clock(times[n])})" if n < HOLES else "the finish"
+        raise HttpError(400, f"Hole {n} has to start after {before} and before {after}.")
+
+
+def _timeline(times: list[str]) -> list[int]:
+    """Minutes after midnight of the event date, rolling past midnight the way the app does."""
+    out, shift = [], 0
+    for t in times:
+        m = _minutes(t) + shift
+        if out and m < out[-1]:
+            shift += 1440
+            m += 1440
+        out.append(m)
+    return out
+
+
+def _minutes(hhmm: str) -> int:
+    h, m = hhmm.split(":")
+    return int(h) * 60 + int(m)
+
+
+def _clock(hhmm: str) -> str:
+    h, m = divmod(_minutes(hhmm), 60)
+    return f"{(h - 1) % 12 + 1}:{m:02d} {'AM' if h < 12 else 'PM'}"
+
+
+def _street(address: str) -> str:
+    return address.split(",")[0]
+
+
+def _hole(v: str) -> int:
+    n = int(v)
+    if not 1 <= n <= HOLES:
+        raise HttpError(400, f"hole must be 1-{HOLES}")
+    return n
+
+
+def _bar_name(v) -> str:
+    name = " ".join(str(v or "").split())
+    if not name or len(name) > 60:
+        raise HttpError(400, "Bar name must be 1-60 characters.")
+    return name
 
 
 def _int(v, name: str) -> int:
