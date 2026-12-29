@@ -229,7 +229,7 @@ def test_swap_a_bar(env, admin, monkeypatch):
         return call(env, "GET", "/api/state", todd)[1]["schedule"]["holes"][n - 1]
 
     planned = hole(7)
-    assert planned["name"] == "Wilder" and planned["startTimeLocal"] == "16:20"
+    assert planned["name"] == "Vue Rooftop" and planned["startTimeLocal"] == "16:30"
     swap = "/api/admin/holes/7/swap"
     assert call(env, "POST", swap, todd, {"alternate": "Deadwood Tavern"})[0] == 403
     assert call(env, "POST", swap, admin, {"alternate": "Nope"})[0] == 400
@@ -239,23 +239,23 @@ def test_swap_a_bar(env, admin, monkeypatch):
     status, state = call(env, "POST", swap, admin, {"alternate": "Deadwood Tavern"})
     assert status == 200
     h = state["schedule"]["holes"][6]
-    assert h["name"] == "Deadwood Tavern" and h["swapped_from"] == "Wilder"
-    assert h["startTimeLocal"] == "16:20" and "note" not in h
-    moved = "Hole 7 moved: Wilder → Deadwood Tavern (6 S Dubuque St)."
+    assert h["name"] == "Deadwood Tavern" and h["swapped_from"] == "Vue Rooftop"
+    assert h["startTimeLocal"] == "16:30" and "note" not in h
+    moved = "Hole 7 moved: Vue Rooftop → Deadwood Tavern (6 S Dubuque St)."
     assert state["messages"][0]["text"] == moved
     assert call(env, "POST", swap, admin, {"alternate": "Deadwood Tavern"})[0] == 400  # no-op
 
-    # new times have to stay in order: after hole 6 (15:45), before hole 8 (16:55)
+    # new times have to stay in order: after hole 6 (16:00), before hole 8 (17:05)
     bad = call(env, "POST", swap, admin, {"startTimeLocal": "17:30"})
-    assert bad[0] == 400 and "after hole 6 (3:45 PM) and before hole 8 (4:55 PM)" in bad[1]["error"]
+    assert bad[0] == 400 and "after hole 6 (4:00 PM) and before hole 8 (5:05 PM)" in bad[1]["error"]
     assert call(env, "POST", swap, admin, {"startTimeLocal": "4:40"})[0] == 400
     status, state = call(env, "POST", swap, admin, {"startTimeLocal": "16:40"})
     assert hole(7)["startTimeLocal"] == "16:40" and hole(7)["name"] == "Deadwood Tavern"
     assert state["messages"][0]["text"] == "Hole 7 (Deadwood Tavern) now starts at 4:40 PM."
-    # hole 18 can move but must stay before the 00:30 finish
+    # hole 18 can move but must stay before the 01:15 finish
     last = "/api/admin/holes/18/swap"
-    assert call(env, "POST", last, admin, {"startTimeLocal": "00:15"})[0] == 200
-    assert call(env, "POST", last, admin, {"startTimeLocal": "00:45"})[0] == 400
+    assert call(env, "POST", last, admin, {"startTimeLocal": "01:00"})[0] == 200
+    assert call(env, "POST", last, admin, {"startTimeLocal": "01:30"})[0] == 400
 
     # somewhere else: look the bar up by name, then swap with what was found
     pop_up = {"name": "Pop-up Bar", "address": "1 Main St, Iowa City, IA"}
@@ -267,7 +267,7 @@ def test_swap_a_bar(env, admin, monkeypatch):
     body = {k: found[k] for k in ("name", "address", "latitude", "longitude")}
     state = call(env, "POST", swap, admin, body)[1]
     assert state["messages"][0]["text"] == "Hole 7 moved: Deadwood Tavern → Pop-up Bar (1 Main St)."
-    assert hole(7)["swapped_from"] == "Wilder" and hole(7)["startTimeLocal"] == "16:40"
+    assert hole(7)["swapped_from"] == "Vue Rooftop" and hole(7)["startTimeLocal"] == "16:40"
     far = {**body, "latitude": 41.9}
     assert call(env, "POST", swap, admin, far)[0] == 400
     monkeypatch.setattr(env, "find_place", lambda q: {**found, "latitude": 42.5})
@@ -283,7 +283,8 @@ def test_swap_a_bar(env, admin, monkeypatch):
     # undo puts the planned bar and time back
     state = call(env, "DELETE", swap, admin)[1]
     assert hole(7) == planned
-    assert state["messages"][0]["text"] == "Hole 7 is back at Wilder (210 S Dubuque St), 4:20 PM."
+    back = "Hole 7 is back at Vue Rooftop (328 S Clinton St), 4:30 PM."
+    assert state["messages"][0]["text"] == back
     assert call(env, "DELETE", swap, admin)[0] == 400
 
 

@@ -902,3 +902,11 @@ textarea {
   display: block;
   font-size: 0.8rem;
 }
+
+.bell {
+  background: none;
+  border: 0;
+  padding: 0 0.2rem;
+  font: inherit;
+  cursor: pointer;
+}

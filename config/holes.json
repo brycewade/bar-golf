@@ -2,8 +2,8 @@
   "name": "Iowa City Bar Golf",
   "eventDate": "2026-12-30",
   "timeZone": "America/Chicago",
-  "finishLocal": "2026-12-31T00:30",
-  "scheduleNotes": "Estimated local start times with walking time between stops. Based on published Wednesday hours where available; date-specific and holiday hours may vary. Holes 2-4 run long so Orchard Green's lounge (opens 15:00) falls after it opens and the route leaves the Gilbert St cluster once; Wilder and Vue (16:00) and Sports Column (about 18:00) are placed after their openings. Frank's hours are unverified. Holes 11-18 are spaced about 40 minutes apart so the round ends at 00:30 on Dec. 31 (finishLocal).",
+  "finishLocal": "2026-12-31T01:15",
+  "scheduleNotes": "Estimated local start times with walking time between stops. Based on published Wednesday hours where available; date-specific and holiday hours may vary. Sam's Pizza comes after its 15:00 bar opening and Wilder (opens 16:00) right after that, so the group is at Vue Rooftop for sunset (about 16:44). Frank's hours are unverified. Holes 11-18 are spaced 45 minutes apart so the group reaches Brothers at 00:30 and the round ends at 01:15 on Dec. 31 (finishLocal).",
   "holes": [
     {
       "hole": 1,
@@ -51,40 +51,38 @@
       "geocodeMatch": "330 E Prentiss St, Iowa City, IA 52240-1718, United States (PointAddress)"
     },
     {
-      "hole": 5,
-      "shorthand": "green room",
-      "name": "Orchard Green Lounge",
-      "address": "521 S Gilbert St, Iowa City, IA 52240",
-      "sourceUrl": "https://orchardgreenrestaurant.com/",
-      "note": "Downstairs lounge (the \"green room\") opens 15:00 Sun-Thu; dining room opens 17:00.",
-      "latitude": 41.6548,
+      "shorthand": "Sam's",
+      "name": "Sam's Pizza",
+      "address": "441 S Gilbert St, Iowa City, IA 52240",
+      "note": "Listings disagree on hours; one shows Wednesday 15:00-02:00.",
+      "latitude": 41.65603,
       "longitude": -91.53052,
-      "geocodeMatch": "521 S Gilbert St, Iowa City, IA 52240-4937, United States (PointAddress)",
+      "hole": 5,
       "startTimeLocal": "15:10"
     },
     {
       "hole": 6,
-      "shorthand": "DCs",
-      "name": "DC's Sports Bar",
-      "address": "124 S Dubuque St, Iowa City, IA 52240",
-      "startTimeLocal": "15:45",
-      "sourceUrl": "https://dcsiowacity.com/",
-      "note": "Wednesday opening is 14:00.",
-      "latitude": 41.65931,
-      "longitude": -91.53282,
-      "geocodeMatch": "124 S Dubuque St, Iowa City, IA 52240-4009, United States (PointAddress)"
-    },
-    {
-      "hole": 7,
       "shorthand": "wilder",
       "name": "Wilder",
       "address": "210 S Dubuque St, Iowa City, IA 52240",
-      "startTimeLocal": "16:20",
+      "startTimeLocal": "16:00",
       "sourceUrl": "https://www.hilton.com/en/hotels/cidgigu-graduate-iowa-city/dining/wilder/",
       "latitude": 41.65861,
       "longitude": -91.53298,
       "geocodeMatch": "210 S Dubuque St, Iowa City, IA 52240-4016, United States (PointAddress)",
       "note": "Opens 16:00."
+    },
+    {
+      "hole": 7,
+      "shorthand": "vue",
+      "name": "Vue Rooftop",
+      "address": "328 S Clinton St, Iowa City, IA 52240",
+      "sourceUrl": "https://thinkiowacity.com/listing/vue-rooftop/",
+      "note": "12th floor of the Hilton Garden Inn. Mon-Thu opening is 16:00. Sunset is about 16:44.",
+      "latitude": 41.65709,
+      "longitude": -91.53418,
+      "geocodeMatch": "328 S Clinton St, Iowa City, IA 52240-4025, United States (PointAddress)",
+      "startTimeLocal": "16:30"
     },
     {
       "hole": 8,
@@ -97,7 +95,7 @@
       "longitude": -91.53364,
       "geocodeMatch": "121 E College St, Iowa City, IA 52240-4002, United States (PointAddress)",
       "reminder": {
-        "text": "Call The Airliner to pre-order pizzas for dinner at hole 10 (18:00). They take group orders by phone; there is no online ordering.",
+        "text": "Call The Airliner to pre-order pizzas for dinner at hole 10 (6:00 PM). They take group orders by phone; there is no online ordering.",
         "links": [
           {
             "label": "Call (319) 333-1172",
@@ -110,19 +108,19 @@
         ],
         "sourceUrl": "https://theairlinerbar.com/"
       },
-      "startTimeLocal": "16:55"
+      "startTimeLocal": "17:05"
     },
     {
+      "shorthand": "Bo's",
+      "name": "Bo-James",
+      "address": "118 E Washington St, Iowa City, IA 52240",
+      "sourceUrl": "https://downtowndifferent.com/iowacity/iowa/bojames",
+      "note": "Listed hours are daily 11:00-02:00.",
+      "latitude": 41.66028,
+      "longitude": -91.53385,
+      "geocodeMatch": "Bo-James, 118 E Washington St, Iowa City, IA 52240-3924, United States (PointOfInterest)",
       "hole": 9,
-      "shorthand": "vue",
-      "name": "Vue Rooftop",
-      "address": "328 S Clinton St, Iowa City, IA 52240",
-      "sourceUrl": "https://thinkiowacity.com/listing/vue-rooftop/",
-      "note": "12th floor of the Hilton Garden Inn. Mon-Thu opening is 16:00.",
-      "latitude": 41.65709,
-      "longitude": -91.53418,
-      "geocodeMatch": "328 S Clinton St, Iowa City, IA 52240-4025, United States (PointAddress)",
-      "startTimeLocal": "17:25"
+      "startTimeLocal": "17:30"
     },
     {
       "hole": 10,
@@ -141,7 +139,7 @@
       "shorthand": "summit",
       "name": "The Summit",
       "address": "10 S Clinton St, Iowa City, IA 52240",
-      "startTimeLocal": "19:05",
+      "startTimeLocal": "19:15",
       "sourceUrl": "https://thesummitiowa.com/",
       "latitude": 41.66083,
       "longitude": -91.53417,
@@ -152,7 +150,7 @@
       "shorthand": "joes",
       "name": "Joe's Place",
       "address": "115 Iowa Ave, Iowa City, IA 52240",
-      "startTimeLocal": "19:45",
+      "startTimeLocal": "20:00",
       "sourceUrl": "https://downtowniowacity.com/listings/joes-place/",
       "latitude": 41.66097,
       "longitude": -91.5339,
@@ -163,7 +161,7 @@
       "shorthand": "scouts",
       "name": "Scout's Honor",
       "address": "219 Iowa Ave, Iowa City, IA 52240",
-      "startTimeLocal": "20:25",
+      "startTimeLocal": "20:45",
       "sourceUrl": "https://www.scoutshonoriowacity.com/",
       "latitude": 41.66107,
       "longitude": -91.53227,
@@ -174,7 +172,7 @@
       "shorthand": "George's",
       "name": "George's Buffet",
       "address": "312 E Market St, Iowa City, IA 52240",
-      "startTimeLocal": "21:05",
+      "startTimeLocal": "21:30",
       "sourceUrl": "https://downtowniowacity.com/listings/georges-buffet/",
       "latitude": 41.66374,
       "longitude": -91.53112,
@@ -185,7 +183,7 @@
       "shorthand": "franks",
       "name": "Frank's Filling Station",
       "address": "305 N Gilbert St, Iowa City, IA 52240",
-      "startTimeLocal": "21:45",
+      "startTimeLocal": "22:15",
       "sourceUrl": "https://corridorbusiness.com/franks-filling-station-opens-in-former-northside-service-station/",
       "note": "Likely match. Regular hours could not be verified.",
       "venueMatch": "tentative",
@@ -198,7 +196,7 @@
       "shorthand": "alley cat",
       "name": "AlleyCat",
       "address": "13 S Linn St, Iowa City, IA 52240",
-      "startTimeLocal": "22:25",
+      "startTimeLocal": "23:00",
       "sourceUrl": "https://downtowniowacity.com/listings/alleycat/",
       "note": "Wednesday opening is 20:00.",
       "latitude": 41.66074,
@@ -215,14 +213,14 @@
       "latitude": 41.66078,
       "longitude": -91.5328,
       "geocodeMatch": "12 S Dubuque St, Iowa City, IA 52240-3901, United States (PointAddress)",
-      "startTimeLocal": "23:05"
+      "startTimeLocal": "23:45"
     },
     {
       "hole": 18,
       "shorthand": "brothers",
       "name": "Brothers Bar & Grill",
       "address": "125 S Dubuque St, Iowa City, IA 52240",
-      "startTimeLocal": "23:45",
+      "startTimeLocal": "00:30",
       "sourceUrl": "https://www.brothersbar.com/iowacity",
       "note": "Address follows the venue's website, which lists Wednesday hours as 11:00 to 02:00.",
       "latitude": 41.65928,
@@ -260,13 +258,6 @@
       "note": "Opens about 15:00, cash only"
     },
     {
-      "name": "Sam's Pizza",
-      "address": "441 S Gilbert St, Iowa City, IA 52240",
-      "latitude": 41.65603,
-      "longitude": -91.53052,
-      "note": "Bar opens 15:00"
-    },
-    {
       "name": "The Box Sports Lounge",
       "address": "525 S Gilbert St, Iowa City, IA 52240",
       "latitude": 41.65468,
@@ -279,6 +270,20 @@
       "latitude": 41.65699,
       "longitude": -91.53046,
       "note": "Opens 18:00"
+    },
+    {
+      "name": "Orchard Green Lounge",
+      "address": "521 S Gilbert St, Iowa City, IA 52240",
+      "latitude": 41.6548,
+      "longitude": -91.53052,
+      "note": "Downstairs lounge (the \"green room\") opens 15:00 Sun-Thu; dining room opens 17:00."
+    },
+    {
+      "name": "DC's Sports Bar",
+      "address": "124 S Dubuque St, Iowa City, IA 52240",
+      "latitude": 41.65931,
+      "longitude": -91.53282,
+      "note": "Wednesday opening is 14:00."
     }
   ]
 }

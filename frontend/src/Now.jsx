@@ -187,6 +187,20 @@ function MyScore({ state, me, now, act, schedule }) {
   )
 }
 
+// The 🔔 in the course list: tap it to see what the reminder is.
+function ReminderTip({ reminder }) {
+  const [open, setOpen] = useState(false)
+  return (
+    <>
+      {' '}
+      <button className="bell" aria-label="Show reminder" aria-expanded={open} onClick={() => setOpen(!open)}>
+        🔔
+      </button>
+      {open && <span className="was muted">{reminder.text}</span>}
+    </>
+  )
+}
+
 function ScheduleList({ schedule, current, finished, tz }) {
   return (
     <section className="card">
@@ -203,7 +217,7 @@ function ScheduleList({ schedule, current, finished, tz }) {
                   {h.name}
                 </MapLink>
                 {h.mealDurationMinutes ? ' 🍽️' : ''}
-                {h.reminder ? ' 🔔' : ''}
+                {h.reminder && <ReminderTip reminder={h.reminder} />}
                 {h.swapped_from && <span className="was muted">instead of {h.swapped_from}</span>}
               </span>
               <span className="muted">{fmtTime(h.start, tz)}</span>
