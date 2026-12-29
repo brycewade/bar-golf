@@ -153,6 +153,9 @@ class Request:
 @route("GET", "/api/state")
 def get_state(req: Request):
     auth = req.auth()
+    if auth["kind"] == "watcher":
+        # Asked to watch, not approved yet: nothing to see but the waiting note.
+        return {"now": _iso(now()), "waiting_to_watch": auth["watcher"]["name"]}
     me = auth.get("player")
     if me:
         t = now()
@@ -376,6 +379,9 @@ def admin_players(req: Request):
             for p in players
         ],
         "viewer_link": req.link("view", store().viewer_token()),
+        "watch_requests": [
+            {"id": w["id"], "name": w["name"]} for w in store().watchers() if w["pending"]
+        ],
     }
 
 
@@ -408,6 +414,42 @@ def ask_to_join(req: Request):
     )
     p = store().add_player(name, join_msg=msg["id"])
     return {"token": p["token"]}
+
+
+@route("POST", "/api/watch")
+def ask_to_watch(req: Request):
+    """Body: {name}. Anyone can ask to follow the leaderboard; once an admin approves, their
+    phone works like the spectator link. Until then it shows only a waiting note."""
+    name = _name(req.body.get("name"))
+    if sum(w["pending"] for w in store().watchers()) >= MAX_PENDING:
+        raise HttpError(429, "Lots of people are waiting. Ask someone for the spectator link.")
+    msg = store().add_message(
+        f"{name} wants to watch. Approve or deny on the Admin tab.", name, admins_only=True
+    )
+    return {"token": store().add_watcher(name, msg["id"])["token"]}
+
+
+@route("POST", r"/api/admin/watchers/(?P<watch_id>[a-f0-9]+)/approve")
+def admin_approve_watcher(req: Request, watch_id: str):
+    req.admin()
+    w = store().get_watcher(watch_id)
+    if not w or not w["pending"]:
+        raise HttpError(404, "No one is waiting with that id.")
+    store().approve_watcher(watch_id)
+    store().delete_message(w["join_msg"])
+    return {"ok": True}
+
+
+@route("DELETE", r"/api/admin/watchers/(?P<watch_id>[a-f0-9]+)")
+def admin_deny_watcher(req: Request, watch_id: str):
+    req.admin()
+    w = store().get_watcher(watch_id)
+    if not w:
+        raise HttpError(404, "No one is waiting with that id.")
+    store().remove_watcher(w)
+    if w["join_msg"]:
+        store().delete_message(w["join_msg"])
+    return {"ok": True}
 
 
 @route("POST", r"/api/admin/players/(?P<player_id>[a-f0-9]+)/approve")

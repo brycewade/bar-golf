@@ -80,8 +80,11 @@ export default function App({ signedInVia }) {
     [accept, fail, refresh],
   )
 
-  const startedAt = state?.event.started[1]
-  const schedule = useMemo(() => state && buildSchedule(state.schedule, startedAt), [state?.schedule, startedAt])
+  const startedAt = state?.event?.started[1]
+  const schedule = useMemo(
+    () => state?.schedule && buildSchedule(state.schedule, startedAt),
+    [state?.schedule, startedAt],
+  )
   const now = useNow(skew)
 
   // One GPS watch for both walk times (local only) and opt-in sharing with admins.
@@ -146,9 +149,19 @@ export default function App({ signedInVia }) {
           joined()
           setSignedOut(false)
         }}
+        onWatch={() => setSignedOut(false)}
       />
     )
   if (!state) return <Shell><p className="muted center pad">{error || 'Loading…'}</p></Shell>
+  if (state.waiting_to_watch) {
+    return (
+      <Shell>
+        <main className="content">
+          <Waiting name={state.waiting_to_watch} watching />
+        </main>
+      </Shell>
+    )
+  }
 
   // Someone waiting to be let in sees what a spectator sees.
   const me = state.me?.pending ? null : state.me
@@ -364,7 +377,8 @@ function Shell({ me, children }) {
 
 // Anyone can ask; a course official approves them from the Admin tab. The new player's
 // token is saved right away, so this phone becomes theirs once they're let in.
-function AskToJoin({ onJoined, collapsed }) {
+// watch: ask for the spectator view instead of to play.
+function AskToJoin({ onJoined, collapsed, watch }) {
   const [open, setOpen] = useState(!collapsed)
   const [name, setName] = useState('')
   const [err, setErr] = useState(null)
@@ -372,7 +386,7 @@ function AskToJoin({ onJoined, collapsed }) {
   if (!open) {
     return (
       <button className="btn ghost block" onClick={() => setOpen(true)}>
-        Playing today? Ask to join
+        {watch ? '👀 I like to watch' : '⛳ Playing today? Ask to join'}
       </button>
     )
   }
@@ -380,7 +394,7 @@ function AskToJoin({ onJoined, collapsed }) {
     e.preventDefault()
     setBusy(true)
     setErr(null)
-    api('POST', '/join', { name })
+    api('POST', watch ? '/watch' : '/join', { name })
       .then((r) => {
         setToken(r.token)
         onJoined()
@@ -390,8 +404,12 @@ function AskToJoin({ onJoined, collapsed }) {
   }
   return (
     <section className="card">
-      <h3>Ask to join</h3>
-      <p className="muted small">A course official has to let you in. Use the name your group knows you by.</p>
+      <h3>{watch ? 'I like to watch' : 'Ask to join'}</h3>
+      <p className="muted small">
+        {watch
+          ? "Follow the leaderboard from home. A course official has to let you in, so tell them who's asking."
+          : 'A course official has to let you in. Use the name your group knows you by.'}
+      </p>
       <form className="row" onSubmit={submit}>
         <input
           className="grow"
@@ -410,18 +428,22 @@ function AskToJoin({ onJoined, collapsed }) {
   )
 }
 
-function Waiting({ name }) {
+function Waiting({ name, watching }) {
   return (
     <section className="card center">
-      <div className="big-emoji">⏳</div>
+      <div className="big-emoji">{watching ? '👀' : '⏳'}</div>
       <h2>Thanks, {name}!</h2>
-      <p>A course official will let you in shortly. This page updates on its own.</p>
-      <p className="muted small">Meanwhile you can follow the leaderboard and read the rules.</p>
+      <p>
+        {watching
+          ? "A course official will let you in shortly. The leaderboard shows up here as soon as they do; this page updates on its own."
+          : 'A course official will let you in shortly. This page updates on its own.'}
+      </p>
+      {!watching && <p className="muted small">Meanwhile you can follow the leaderboard and read the rules.</p>}
     </section>
   )
 }
 
-function SignedOut({ onJoined }) {
+function SignedOut({ onJoined, onWatch }) {
   const [showRules, setShowRules] = useState(false)
   return (
     <Shell>
@@ -435,7 +457,8 @@ function SignedOut({ onJoined }) {
             {showRules ? 'Hide the rules' : 'Read the rules'}
           </button>
         </section>
-        <AskToJoin onJoined={onJoined} />
+        <AskToJoin onJoined={onJoined} collapsed />
+        <AskToJoin onJoined={onWatch} collapsed watch />
         {showRules && <Rules />}
       </main>
     </Shell>

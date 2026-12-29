@@ -48,6 +48,7 @@ export default function Admin({ state, schedule, now, act }) {
 
       <JoinRequests
         waiting={roster?.players.filter((p) => p.pending) || []}
+        watchers={roster?.watch_requests || []}
         act={act}
         run={run}
         reload={loadRoster}
@@ -446,20 +447,26 @@ function AddPlayer({ onAdded, run }) {
   )
 }
 
-// People who asked to join from the app. Deny removes them, same as Remove player.
-function JoinRequests({ waiting, act, run, reload }) {
-  if (!waiting.length) return null
-  const approve = (p) => run(() => act('POST', `/admin/players/${p.id}/approve`).then(reload))
+// People who asked from the app to play or to watch. Denying a player removes them, same as
+// Remove player.
+function JoinRequests({ waiting, watchers, act, run, reload }) {
+  if (!waiting.length && !watchers.length) return null
+  const requests = [
+    ...waiting.map((p) => ({ ...p, path: `/admin/players/${p.id}`, what: 'to play' })),
+    ...watchers.map((w) => ({ ...w, path: `/admin/watchers/${w.id}`, what: 'to watch' })),
+  ]
+  const approve = (p) => run(() => act('POST', `${p.path}/approve`).then(reload))
   const deny = (p) =>
-    confirm(`Deny ${p.name}? Their request is deleted.`) &&
-    run(() => act('DELETE', `/admin/players/${p.id}`).then(reload))
+    confirm(`Deny ${p.name}? Their request is deleted.`) && run(() => act('DELETE', p.path).then(reload))
   return (
     <section className="card">
       <h3>Asking to join</h3>
       <ul className="roster">
-        {waiting.map((p) => (
+        {requests.map((p) => (
           <li key={p.id} className="row between">
-            <span className="name">{p.name}</span>
+            <span className="name">
+              {p.name} <span className="muted small">{p.what}</span>
+            </span>
             <span className="row">
               <button className="btn gold small" onClick={() => approve(p)}>
                 Let in

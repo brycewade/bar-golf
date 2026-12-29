@@ -8,8 +8,10 @@ Items:
                                   pending + join_msg (asked to join; waiting for an admin)
   pk=PLAYER#<id>    sk=HOLE#07    beers, shots, waters, food, lost, updated_at, updated_by,
                                   admin_edited
-  pk=TOKEN#<token>  sk=TOKEN      kind (player|viewer), player_id
+  pk=TOKEN#<token>  sk=TOKEN      kind (player|viewer), player_id | watch_id
   pk=VIEWER         sk=LINK       token
+  pk=WATCH#<id>     sk=REQUEST    name, token, created_at, pending, join_msg (asked to watch:
+                                  a spectator pass of their own, once an admin approves)
   pk=MSG            sk=<iso>#<id> text, author, created_at, admins_only
   pk=COURSE         sk=SWAPS      swaps {"7": {name, address, latitude, longitude,
                                   startTimeLocal, by, at}} (admin bar swaps during the event)
@@ -21,6 +23,7 @@ from datetime import UTC, datetime
 from decimal import Decimal
 
 import boto3
+from boto3.dynamodb.conditions import Attr
 from botocore.exceptions import ClientError
 
 from .scoring import FIELDS, HOLES, LOST, EventState
@@ -90,6 +93,12 @@ class Store:
         if not it:
             return None
         if it["kind"] == "viewer":
+            if "watch_id" in it:
+                w = self.get_watcher(it["watch_id"])
+                if not w:
+                    return None
+                if w["pending"]:
+                    return {"kind": "watcher", "watcher": w}
             return {"kind": "viewer"}
         player = self.get_player(it["player_id"])
         return {"kind": "player", "player": player} if player else None
@@ -185,11 +194,76 @@ class Store:
         )
         return token
 
+    # ---- people who asked to watch ------------------------------------------
+
+    def add_watcher(self, name: str, join_msg: str) -> dict:
+        wid, token = uuid.uuid4().hex[:12], _new_token()
+        item = {
+            "pk": f"WATCH#{wid}",
+            "sk": "REQUEST",
+            "name": name,
+            "token": token,
+            "created_at": _iso(now()),
+            "pending": True,
+            "join_msg": join_msg,
+        }
+        token_item = {**_token_key(token), "kind": "viewer", "watch_id": wid}
+        self.client.transact_write_items(
+            TransactItems=[
+                {"Put": {"TableName": self.name, "Item": item}},
+                {"Put": {"TableName": self.name, "Item": token_item}},
+            ]
+        )
+        return _watcher_from_item(item)
+
+    def get_watcher(self, watch_id: str) -> dict | None:
+        it = self.table.get_item(Key={"pk": f"WATCH#{watch_id}", "sk": "REQUEST"}).get("Item")
+        return _watcher_from_item(it) if it else None
+
+    def watchers(self) -> list[dict]:
+        items, kwargs = [], {"FilterExpression": Attr("pk").begins_with("WATCH#")}
+        while True:
+            page = self.table.scan(**kwargs)
+            items += page["Items"]
+            if "LastEvaluatedKey" not in page:
+                break
+            kwargs["ExclusiveStartKey"] = page["LastEvaluatedKey"]
+        return sorted((_watcher_from_item(i) for i in items), key=lambda w: w["created_at"])
+
+    def approve_watcher(self, watch_id: str) -> None:
+        try:
+            self.table.update_item(
+                Key={"pk": f"WATCH#{watch_id}", "sk": "REQUEST"},
+                UpdateExpression="SET pending = :f REMOVE join_msg",
+                ConditionExpression="attribute_exists(pk)",
+                ExpressionAttributeValues={":f": False},
+            )
+        except ClientError as e:
+            _raise_conflict(e)
+
+    def remove_watcher(self, watcher: dict) -> None:
+        self.client.transact_write_items(
+            TransactItems=[
+                {"Delete": {"TableName": self.name, "Key": _token_key(watcher["token"])}},
+                {
+                    "Delete": {
+                        "TableName": self.name,
+                        "Key": {"pk": f"WATCH#{watcher['id']}", "sk": "REQUEST"},
+                    }
+                },
+            ]
+        )
+
     def viewer_token(self, reset: bool = False) -> str:
-        """The shared read-only link. Created on first use; reset replaces it."""
+        """The shared read-only link. Created on first use; reset replaces it and also revokes
+        the passes given to people who asked to watch."""
         it = self.table.get_item(Key={"pk": "VIEWER", "sk": "LINK"}).get("Item")
         if it and not reset:
             return it["token"]
+        if reset:
+            for w in self.watchers():
+                if not w["pending"]:
+                    self.remove_watcher(w)
         token = _new_token()
         ops = [
             {
@@ -374,6 +448,17 @@ def _player_from_item(it: dict) -> dict:
         "share_location": bool(it.get("share_location", False)),
         "location": _plain(it["location"]) if it.get("location") else None,
         "looked_up": it.get("looked_up"),
+        "pending": bool(it.get("pending", False)),
+        "join_msg": it.get("join_msg"),
+    }
+
+
+def _watcher_from_item(it: dict) -> dict:
+    return {
+        "id": it["pk"].removeprefix("WATCH#"),
+        "name": it["name"],
+        "token": it["token"],
+        "created_at": it["created_at"],
         "pending": bool(it.get("pending", False)),
         "join_msg": it.get("join_msg"),
     }

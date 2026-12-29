@@ -419,3 +419,37 @@ def test_no_water_or_food_penalty_at_meal_stops(env, admin):
     assert add(1, "beers")[0] == 200
     call(env, "POST", "/api/admin/event", admin, {"action": "advance", "from_hole": 1})
     assert add(2, "waters")[0] == 200  # not a meal stop
+
+
+def test_ask_to_watch(env, admin):
+    sally = token_of(call(env, "POST", "/api/admin/players", admin, {"name": "Sally"})[1]["link"])
+    assert call(env, "POST", "/api/watch", None, {"name": ""})[0] == 400
+    mom = call(env, "POST", "/api/watch", None, {"name": "Mom"})[1]["token"]
+
+    # waiting: only a note, no leaderboard
+    assert call(env, "GET", "/api/state", mom)[1].keys() == {"now", "waiting_to_watch"}
+    assert call(env, "POST", "/api/scores", mom, {"hole": 1})[0] == 403
+    asked = "Mom wants to watch. Approve or deny on the Admin tab."
+    assert call(env, "GET", "/api/state", admin)[1]["messages"][0]["text"] == asked
+    assert call(env, "GET", "/api/state", sally)[1]["messages"] == []  # officials only
+    reqs = call(env, "GET", "/api/admin/players", admin)[1]["watch_requests"]
+    assert [r["name"] for r in reqs] == ["Mom"]
+
+    approve = f"/api/admin/watchers/{reqs[0]['id']}/approve"
+    assert call(env, "POST", approve, sally)[0] == 403
+    assert call(env, "POST", approve, admin)[1] == {"ok": True}
+    state = call(env, "GET", "/api/state", mom)[1]
+    assert state["me"] is None and state["messages"] == [] and "players" in state  # spectator
+    assert call(env, "GET", "/api/state", admin)[1]["messages"] == []  # request cleaned up
+    assert call(env, "GET", "/api/admin/players", admin)[1]["watch_requests"] == []
+
+    # resetting the spectator link revokes approved passes too
+    call(env, "POST", "/api/admin/viewer-link/reset", admin)
+    assert call(env, "GET", "/api/state", mom)[0] == 401
+
+    # deny: the request and its message go away, and the phone is signed out
+    eve = call(env, "POST", "/api/watch", None, {"name": "Eve"})[1]["token"]
+    eve_id = call(env, "GET", "/api/admin/players", admin)[1]["watch_requests"][0]["id"]
+    assert call(env, "DELETE", f"/api/admin/watchers/{eve_id}", admin)[1] == {"ok": True}
+    assert call(env, "GET", "/api/state", eve)[0] == 401
+    assert call(env, "GET", "/api/state", admin)[1]["messages"] == []
