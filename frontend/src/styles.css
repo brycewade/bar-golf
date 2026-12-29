@@ -910,3 +910,11 @@ textarea {
   font: inherit;
   cursor: pointer;
 }
+
+.btn.danger {
+  color: var(--danger);
+}
+
+.counter.off {
+  opacity: 0.4;
+}

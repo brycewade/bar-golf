@@ -310,3 +310,112 @@ def test_promote_to_admin(env, admin):
     )
     assert call(env, "GET", "/api/admin/players", admin)[0] == 403
     assert call(env, "POST", "/api/admin/players/abc123/admin", sally, {"is_admin": True})[0] == 404
+
+
+def test_ask_to_join_and_remove(env, admin):
+    sally = token_of(call(env, "POST", "/api/admin/players", admin, {"name": "Sally"})[1]["link"])
+    call(env, "POST", "/api/admin/messages", admin, {"text": "Meet at Big Grove"})
+
+    # anyone can ask, with no sign-in; names already in use are refused
+    assert call(env, "POST", "/api/join", None, {"name": "sally"})[0] == 409
+    assert call(env, "POST", "/api/join", None, {"name": " "})[0] == 400
+    status, body = call(env, "POST", "/api/join", None, {"name": "Bob"})
+    assert status == 200
+    bob = body["token"]
+
+    # Bob waits: he can watch, but not score, see messages or show up on the board
+    state = call(env, "GET", "/api/state", bob)[1]
+    assert state["me"]["pending"] is True and state["messages"] == []
+    assert "Bob" not in [r["name"] for r in state["players"]]
+    assert call(env, "POST", "/api/scores", bob, {"hole": 1})[0] == 403
+    assert call(env, "PUT", "/api/me/sharing", bob, {"enabled": True})[0] == 403
+
+    # only course officials hear about it
+    asked = "Bob has asked to join. Approve or deny on the Admin tab."
+    assert call(env, "GET", "/api/state", admin)[1]["messages"][0]["text"] == asked
+    assert [m["text"] for m in call(env, "GET", "/api/state", sally)[1]["messages"]] == [
+        "Meet at Big Grove"
+    ]
+    roster = call(env, "GET", "/api/admin/players", admin)[1]["players"]
+    bob_id = next(p["id"] for p in roster if p["name"] == "Bob" and p["pending"])
+
+    approve = f"/api/admin/players/{bob_id}/approve"
+    assert call(env, "POST", approve, sally)[0] == 403
+    assert call(env, "POST", approve, admin)[1] == {"ok": True}
+    assert call(env, "POST", approve, admin)[0] == 404  # not waiting any more
+    state = call(env, "GET", "/api/state", bob)[1]
+    assert state["me"]["pending"] is False and "Bob" in [r["name"] for r in state["players"]]
+    assert asked not in [m["text"] for m in state["messages"]]  # request message cleaned up
+
+    # remove Bob: his scores and link go too
+    call(env, "POST", "/api/admin/event", admin, {"action": "start", "from_hole": 0})
+    assert call(env, "POST", "/api/scores", bob, {"hole": 1})[0] == 200
+    bryce = env.store().lookup_token(admin)["player"]
+    assert call(env, "DELETE", f"/api/admin/players/{bryce['id']}", admin)[0] == 400  # not yourself
+    assert call(env, "DELETE", f"/api/admin/players/{bob_id}", sally)[0] == 403
+    assert call(env, "DELETE", f"/api/admin/players/{bob_id}", admin)[1] == {"ok": True}
+    assert call(env, "GET", "/api/state", bob)[0] == 401
+    assert call(env, "DELETE", f"/api/admin/players/{bob_id}", admin)[0] == 404
+    _, _, records, _ = env.store().scan_all()
+    assert bob_id not in records
+
+    # denying a request is the same removal, and clears the request message
+    eve = call(env, "POST", "/api/join", None, {"name": "Eve"})[1]["token"]
+    eve_id = env.store().lookup_token(eve)["player"]["id"]
+    assert call(env, "DELETE", f"/api/admin/players/{eve_id}", admin)[1] == {"ok": True}
+    assert not any("Eve" in m["text"] for m in call(env, "GET", "/api/state", admin)[1]["messages"])
+
+    # the waiting list is capped
+    for i in range(env.MAX_PENDING):
+        assert call(env, "POST", "/api/join", None, {"name": f"Guest {i}"})[0] == 200
+    assert call(env, "POST", "/api/join", None, {"name": "One more"})[0] == 429
+
+
+def test_lost_ball(env, admin):
+    todd = token_of(call(env, "POST", "/api/admin/players", admin, {"name": "Todd"})[1]["link"])
+    call(env, "POST", "/api/admin/event", admin, {"action": "start", "from_hole": 0})
+
+    def score(field=None, delta=1, token=todd):
+        body = {"hole": 1, **({"field": field, "delta": delta} if field else {})}
+        return call(env, "POST", "/api/scores", token, body)
+
+    def hole1():
+        rows = call(env, "GET", "/api/state", admin)[1]["players"]
+        return next(r for r in rows if r["name"] == "Todd")["holes"]["1"]
+
+    score()
+    score("beers")
+    score("shots")
+    assert hole1()["score"] == -2
+    assert score("lost")[0] == 200
+    h = hole1()
+    assert h["score"] == 1 and h["lost"] == 1 and h["beers"] == h["shots"] == 0  # back to +1
+    score("beers")
+    assert hole1()["score"] == 0
+
+    # undoing the lost ball clears the flag but doesn't bring the wiped drinks back
+    assert score("lost", -1)[0] == 200
+    assert hole1()["lost"] == 0 and hole1()["score"] == 0
+    assert score("lost", -1)[0] == 409
+
+    # leave the hole over even after losing the ball: DQ once the round moves on
+    score("beers", -1)
+    score("lost")
+    call(env, "POST", "/api/admin/event", admin, {"action": "advance", "from_hole": 1})
+    todd_row = next(
+        r for r in call(env, "GET", "/api/state", admin)[1]["players"] if r["name"] == "Todd"
+    )
+    assert todd_row["status"] == "dq" and todd_row["dq_hole"] == 1 and todd_row["rank"] is None
+
+
+def test_no_water_or_food_penalty_at_meal_stops(env, admin):
+    call(env, "POST", "/api/admin/event", admin, {"action": "start", "from_hole": 0})
+
+    def add(hole, field):
+        return call(env, "POST", "/api/scores", admin, {"hole": hole, "field": field, "delta": 1})
+
+    assert add(1, "waters")[0] == 400  # hole 1 is a meal stop
+    assert add(1, "food")[0] == 400
+    assert add(1, "beers")[0] == 200
+    call(env, "POST", "/api/admin/event", admin, {"action": "advance", "from_hole": 1})
+    assert add(2, "waters")[0] == 200  # not a meal stop

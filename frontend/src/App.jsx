@@ -14,6 +14,7 @@ import {
   GEOFENCE_M,
   getToken,
   nearestBar,
+  setToken,
 } from './lib.js'
 
 const POLL_MS = 10000
@@ -107,10 +108,22 @@ export default function App({ signedInVia }) {
     })
   }
 
-  if (signedOut) return <SignedOut />
+  // Once a course official lets a waiting player in, set them up like a fresh QR sign-in.
+  const pending = state?.me?.pending
+  const wasPending = useRef(pending)
+  useEffect(() => {
+    if (wasPending.current && pending === false) {
+      setTab('settings')
+      setWelcome(true)
+    }
+    wasPending.current = pending
+  }, [pending])
+
+  if (signedOut) return <SignedOut onJoined={() => setSignedOut(false)} />
   if (!state) return <Shell><p className="muted center pad">{error || 'Loading…'}</p></Shell>
 
-  const me = state.me
+  // Someone waiting to be let in sees what a spectator sees.
+  const me = state.me?.pending ? null : state.me
   const tabs = [
     ['now', 'Now', '⛳'],
     ['board', 'Board', '🏆'],
@@ -121,7 +134,7 @@ export default function App({ signedInVia }) {
   const ctx = { state, schedule, me, now, act, geo, gpsOn, toggleGps, toggleSharing, logout }
 
   return (
-    <Shell me={me}>
+    <Shell me={state.me}>
       <main className="content">
         {schedule.test && (
           <div className="test-strip">
@@ -131,6 +144,8 @@ export default function App({ signedInVia }) {
         {error && <div className="banner error">{error}</div>}
         <Messages messages={state.messages} tz={schedule.timeZone} />
         {me?.looked_up && <LookedUp lookup={me.looked_up} tz={schedule.timeZone} logout={logout} />}
+        {state.me?.pending && <Waiting name={state.me.name} />}
+        {!state.me && tab === 'now' && <AskToJoin onJoined={refresh} collapsed />}
         {tab === 'now' && <Now {...ctx} />}
         {tab === 'board' && <Board {...ctx} />}
         {tab === 'rules' && <Rules />}
@@ -311,7 +326,66 @@ function Shell({ me, children }) {
   )
 }
 
-function SignedOut() {
+// Anyone can ask; a course official approves them from the Admin tab. The new player's
+// token is saved right away, so this phone becomes theirs once they're let in.
+function AskToJoin({ onJoined, collapsed }) {
+  const [open, setOpen] = useState(!collapsed)
+  const [name, setName] = useState('')
+  const [err, setErr] = useState(null)
+  const [busy, setBusy] = useState(false)
+  if (!open) {
+    return (
+      <button className="btn ghost block" onClick={() => setOpen(true)}>
+        Playing today? Ask to join
+      </button>
+    )
+  }
+  const submit = (e) => {
+    e.preventDefault()
+    setBusy(true)
+    setErr(null)
+    api('POST', '/join', { name })
+      .then((r) => {
+        setToken(r.token)
+        onJoined()
+      })
+      .catch((e) => setErr(e.message))
+      .finally(() => setBusy(false))
+  }
+  return (
+    <section className="card">
+      <h3>Ask to join</h3>
+      <p className="muted small">A course official has to let you in. Use the name your group knows you by.</p>
+      <form className="row" onSubmit={submit}>
+        <input
+          className="grow"
+          placeholder="Your name"
+          maxLength={40}
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+          aria-label="Your name"
+        />
+        <button className="btn gold" disabled={busy || !name.trim()}>
+          Ask
+        </button>
+      </form>
+      {err && <div className="banner error">{err}</div>}
+    </section>
+  )
+}
+
+function Waiting({ name }) {
+  return (
+    <section className="card center">
+      <div className="big-emoji">⏳</div>
+      <h2>Thanks, {name}!</h2>
+      <p>A course official will let you in shortly. This page updates on its own.</p>
+      <p className="muted small">Meanwhile you can follow the leaderboard and read the rules.</p>
+    </section>
+  )
+}
+
+function SignedOut({ onJoined }) {
   const [showRules, setShowRules] = useState(false)
   return (
     <Shell>
@@ -325,6 +399,7 @@ function SignedOut() {
             {showRules ? 'Hide the rules' : 'Read the rules'}
           </button>
         </section>
+        <AskToJoin onJoined={onJoined} />
         {showRules && <Rules />}
       </main>
     </Shell>

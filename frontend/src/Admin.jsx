@@ -46,11 +46,18 @@ export default function Admin({ state, schedule, now, act }) {
         run={run}
       />
 
+      <JoinRequests
+        waiting={roster?.players.filter((p) => p.pending) || []}
+        act={act}
+        run={run}
+        reload={loadRoster}
+      />
+
       <section className="card">
         <h3>Players</h3>
         {!roster && <p className="muted">Loading…</p>}
         <ul className="roster">
-          {roster?.players.map((p) => (
+          {roster?.players.filter((p) => !p.pending).map((p) => (
             <li key={p.id}>
               <div className="row between">
                 <span className="name">
@@ -66,6 +73,7 @@ export default function Admin({ state, schedule, now, act }) {
                   <PlayerMenu
                     player={p}
                     isMe={p.id === state.me.id}
+                    act={act}
                     run={run}
                     reload={loadRoster}
                     showQr={setQr}
@@ -438,7 +446,36 @@ function AddPlayer({ onAdded, run }) {
   )
 }
 
-function PlayerMenu({ player, isMe, run, reload, showQr, find }) {
+// People who asked to join from the app. Deny removes them, same as Remove player.
+function JoinRequests({ waiting, act, run, reload }) {
+  if (!waiting.length) return null
+  const approve = (p) => run(() => act('POST', `/admin/players/${p.id}/approve`).then(reload))
+  const deny = (p) =>
+    confirm(`Deny ${p.name}? Their request is deleted.`) &&
+    run(() => act('DELETE', `/admin/players/${p.id}`).then(reload))
+  return (
+    <section className="card">
+      <h3>Asking to join</h3>
+      <ul className="roster">
+        {waiting.map((p) => (
+          <li key={p.id} className="row between">
+            <span className="name">{p.name}</span>
+            <span className="row">
+              <button className="btn gold small" onClick={() => approve(p)}>
+                Let in
+              </button>
+              <button className="btn ghost small" onClick={() => deny(p)}>
+                Deny
+              </button>
+            </span>
+          </li>
+        ))}
+      </ul>
+    </section>
+  )
+}
+
+function PlayerMenu({ player, isMe, act, run, reload, showQr, find }) {
   const rename = () => {
     const name = prompt(`New name for ${player.name}:`, player.name)
     if (name && name.trim() !== player.name) run(() => api('PATCH', `/admin/players/${player.id}`, { name }).then(reload))
@@ -457,6 +494,9 @@ function PlayerMenu({ player, isMe, run, reload, showQr, find }) {
         ? `Make ${player.name} a course official? They can run the round, fix scores, swap bars, message everyone and check on people.`
         : `Remove ${player.name} as a course official?`,
     ) && run(() => api('POST', `/admin/players/${player.id}/admin`, { is_admin: flag }).then(reload))
+  const remove = () =>
+    confirm(`Remove ${player.name}? Their scores and sign-in link are deleted. This can't be undone.`) &&
+    run(() => act('DELETE', `/admin/players/${player.id}`).then(reload))
   return (
     <details className="menu">
       <summary className="btn small ghost">⋯</summary>
@@ -480,6 +520,11 @@ function PlayerMenu({ player, isMe, run, reload, showQr, find }) {
         {player.is_admin && !isMe && (
           <button className="btn small" onClick={() => setAdmin(false)}>
             Remove as course official
+          </button>
+        )}
+        {!isMe && (
+          <button className="btn small danger" onClick={remove}>
+            Remove {player.name}
           </button>
         )}
       </div>

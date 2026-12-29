@@ -24,6 +24,7 @@ STATIC_DIR = PKG_DIR / "static"
 LOCK_MINUTES = int(os.environ.get("LOCK_MINUTES", "10"))
 MAX_NAME = 40
 MAX_MESSAGE = 280
+MAX_PENDING = 10  # asking to join is open to anyone, so cap the waiting list
 # Locations farther than this from every bar are never stored (half a mile).
 GEOFENCE_M = 805
 LAST_SEEN_EVERY = timedelta(seconds=30)  # don't write last_seen on every 10 s poll
@@ -135,6 +136,8 @@ class Request:
         a = self.auth()
         if a["kind"] != "player":
             raise HttpError(403, "This link is view-only.")
+        if a["player"]["pending"]:
+            raise HttpError(403, "A course official still has to let you in.")
         return a["player"]
 
     def admin(self) -> dict:
@@ -161,6 +164,7 @@ def get_state(req: Request):
 
 def build_state(me: dict | None) -> dict:
     event, players, records, messages = store().scan_all()
+    players = [p for p in players if not p["pending"]]
     rows = scoring.leaderboard(players, records, event)
     admins = {p["id"] for p in players if p["is_admin"]}
     for r in rows:
@@ -176,12 +180,17 @@ def build_state(me: dict | None) -> dict:
             locks[h] = _iso(closed + timedelta(minutes=LOCK_MINUTES))
     return {
         "me": (
-            {k: me[k] for k in ("id", "name", "is_admin", "share_location", "looked_up")}
+            {k: me[k] for k in ("id", "name", "is_admin", "share_location", "looked_up", "pending")}
             if me
             else None
         ),
-        # Group messages are for players only, not the public spectator link.
-        "messages": messages[:10] if me else [],
+        # Group messages are for players only, not the public spectator link or people waiting
+        # to be let in. Join requests go to admins only.
+        "messages": [
+            m
+            for m in messages
+            if me and not me["pending"] and (me["is_admin"] or not m["admins_only"])
+        ][:10],
         "now": _iso(now()),
         "lock_minutes": LOCK_MINUTES,
         "event": {
@@ -197,15 +206,16 @@ def build_state(me: dict | None) -> dict:
 
 @route("POST", "/api/scores")
 def post_score(req: Request):
-    """Body: {player_id?, hole, field?, delta?}. No field = check in (record the hole as played)."""
+    """Body: {player_id?, hole, field?, delta?}. No field = check in (record the hole as played).
+    field "lost" is a lost ball: the hole goes back to +1."""
     me = req.player()
     body = req.body
     player_id = body.get("player_id") or me["id"]
     hole = _int(body.get("hole"), "hole")
     field = body.get("field")
     delta = _int(body.get("delta", 0), "delta")
-    if field is not None and field not in FIELDS:
-        raise HttpError(400, f"field must be one of {', '.join(FIELDS)}")
+    if field is not None and field not in (*FIELDS, scoring.LOST):
+        raise HttpError(400, f"field must be one of {', '.join((*FIELDS, scoring.LOST))}")
     if field and delta not in (-1, 1):
         raise HttpError(400, "delta must be 1 or -1")
 
@@ -218,6 +228,12 @@ def post_score(req: Request):
     event = store().get_event()
     if not scoring.can_edit(hole, event, now(), LOCK_MINUTES, me["is_admin"]):
         raise HttpError(423, f"Hole {hole} is locked. Ask a course official to change it.")
+    if (
+        field in scoring.MEAL_FREE
+        and delta > 0
+        and course()["holes"][hole - 1].get("mealDurationMinutes")
+    ):
+        raise HttpError(400, "No water or food penalty at a meal stop.")
 
     try:
         store().adjust(player_id, hole, field, delta, by=me["id"], admin_edit=acting_for_other)
@@ -354,6 +370,7 @@ def admin_players(req: Request):
                 "id": p["id"],
                 "name": p["name"],
                 "is_admin": p["is_admin"],
+                "pending": p["pending"],
                 "link": req.link("join", p["token"]),
             }
             for p in players
@@ -373,6 +390,50 @@ def admin_add_player(req: Request):
         "is_admin": False,
         "link": req.link("join", p["token"]),
     }
+
+
+@route("POST", "/api/join")
+def ask_to_join(req: Request):
+    """Body: {name}. Anyone can ask; they're a pending player (no scoring, no messages) until an
+    admin approves them. The token goes straight to their phone, like a sign-in link."""
+    name = _name(req.body.get("name"))
+    _, players, _, _ = store().scan_all()
+    taken = next((p["name"] for p in players if p["name"].casefold() == name.casefold()), None)
+    if taken:
+        raise HttpError(409, f"Someone is already playing as {taken}. Try adding a last initial.")
+    if sum(p["pending"] for p in players) >= MAX_PENDING:
+        raise HttpError(429, "Lots of people are waiting to join. Find a course official.")
+    msg = store().add_message(
+        f"{name} has asked to join. Approve or deny on the Admin tab.", name, admins_only=True
+    )
+    p = store().add_player(name, join_msg=msg["id"])
+    return {"token": p["token"]}
+
+
+@route("POST", r"/api/admin/players/(?P<player_id>[a-f0-9]+)/approve")
+def admin_approve(req: Request, player_id: str):
+    req.admin()
+    p = store().get_player(player_id)
+    if not p or not p["pending"]:
+        raise HttpError(404, "No one is waiting with that id.")
+    store().approve_player(player_id)
+    store().delete_message(p["join_msg"])
+    return {"ok": True}
+
+
+@route("DELETE", r"/api/admin/players/(?P<player_id>[a-f0-9]+)")
+def admin_remove(req: Request, player_id: str):
+    """Remove a player (or deny a join request): profile, scores and link all go."""
+    me = req.admin()
+    if player_id == me["id"]:
+        raise HttpError(400, "Another course official has to remove you.")
+    p = store().get_player(player_id)
+    if not p:
+        raise HttpError(404, "no such player")
+    store().remove_player(p)
+    if p["join_msg"]:
+        store().delete_message(p["join_msg"])
+    return {"ok": True}
 
 
 @route("POST", r"/api/admin/players/(?P<player_id>[a-f0-9]+)/find")

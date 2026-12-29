@@ -27,6 +27,8 @@ Every hole starts at **+1**. Then:
 | Drink a water or any non-alcoholic drink, **N.A. beer included** | **+1** (penalty) |
 | Eat food (the "sandwich trap") | **+1** (penalty) |
 
+**Meal stops (🍽️ holes 1 and 10):** no water hazard and no sandwich trap. Eat and hydrate for free.
+
 Strength doesn't matter, but beer size does:
 
 - **Any mixed drink is −1.** A Long Island Iced Tea scores the same as a rum and Coke.
@@ -36,6 +38,14 @@ Strength doesn't matter, but beer size does:
 **Lowest total score wins.** There's no floor, but going too far under tends to sort itself out.
 
 *Example:* a beer, a rum and Coke, and a shot on one hole is 1 − 1 − 1 − 2 = **−3**. A soda and a basket of fries is 1 + 1 + 1 = **+3**.
+
+## Lost ball
+
+Lose your ball (puke) and that hole goes back to **+1**. Whatever you drank or ate on it before doesn't count.
+
+You then have to **finish a drink at that same hole** to get back to at least **even (0)**. Leave the hole still over even and you're **disqualified** from the event. You show as **DQ** on the board, unranked.
+
+Tap **+** on **🤮 Lost ball** when it happens, then **+** again for the drink you finish. A water or food after a lost ball still costs +1.
 
 ## Keeping score
 

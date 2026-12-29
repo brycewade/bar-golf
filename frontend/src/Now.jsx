@@ -12,6 +12,7 @@ export default function Now({ state, schedule, me, now, act, geo }) {
 
   const hole = schedule.holes[Math.max(current, 1) - 1]
   const next = current >= 1 ? schedule.holes[current] : schedule.holes[0]
+  const scoring = !!me && current >= 1 && !event.finished_at
 
   return (
     <>
@@ -34,13 +35,11 @@ export default function Now({ state, schedule, me, now, act, geo }) {
         />
       )}
 
-      {me && current >= 1 && !event.finished_at && (
-        <MyScore state={state} me={me} now={now} act={act} schedule={schedule} />
-      )}
+      {scoring && <MyScore state={state} me={me} now={now} act={act} schedule={schedule} />}
 
       {current >= 1 && !event.finished_at && hole.reminder && <Reminder reminder={hole.reminder} />}
 
-      <ScheduleList schedule={schedule} current={current} finished={!!event.finished_at} tz={tz} />
+      <ScheduleList schedule={schedule} current={current} finished={!!event.finished_at} tz={tz} scoring={scoring} />
     </>
   )
 }
@@ -165,7 +164,7 @@ function MyScore({ state, me, now, act, schedule }) {
   const locks = state.event.locks
 
   return (
-    <section className="card">
+    <section className="card" id="my-score">
       <div className="row between">
         <h3>My score · Hole {hole}</h3>
       </div>
@@ -187,25 +186,31 @@ function MyScore({ state, me, now, act, schedule }) {
   )
 }
 
-// The 🔔 in the course list: tap it to see what the reminder is.
-function ReminderTip({ reminder }) {
+// The 🍽️ and 🔔 in the course list: tap one to see what it means.
+function Tip({ icon, label, text }) {
   const [open, setOpen] = useState(false)
   return (
     <>
       {' '}
-      <button className="bell" aria-label="Show reminder" aria-expanded={open} onClick={() => setOpen(!open)}>
-        🔔
+      <button className="bell" aria-label={`Show ${label}`} aria-expanded={open} onClick={() => setOpen(!open)}>
+        {icon}
       </button>
-      {open && <span className="was muted">{reminder.text}</span>}
+      {open && <span className="was muted">{text}</span>}
     </>
   )
 }
 
-function ScheduleList({ schedule, current, finished, tz }) {
+function ScheduleList({ schedule, current, finished, tz, scoring }) {
+  const toScore = (e) => {
+    e.preventDefault()
+    document.getElementById('my-score')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+  }
   return (
     <section className="card">
       <h3>The course</h3>
-      <p className="muted tiny">Tap a bar to open it in your map app.</p>
+      <p className="muted tiny">
+        Tap a bar to open it in your map app{scoring ? ', or the current one to check in' : ''}.
+      </p>
       <ol className="schedule">
         {schedule.holes.map((h) => {
           const cls = finished || h.hole < current ? 'done' : h.hole === current ? 'current' : ''
@@ -213,11 +218,20 @@ function ScheduleList({ schedule, current, finished, tz }) {
             <li key={h.hole} className={cls}>
               <span className="num">{h.hole}</span>
               <span className="grow">
-                <MapLink className="bar-link" place={h}>
-                  {h.name}
-                </MapLink>
-                {h.mealDurationMinutes ? ' 🍽️' : ''}
-                {h.reminder && <ReminderTip reminder={h.reminder} />}
+                {scoring && h.hole === current ? (
+                  // The hole being played: jump up to check in / score instead of the map.
+                  <a className="bar-link" href="#my-score" onClick={toScore}>
+                    {h.name} ⛳
+                  </a>
+                ) : (
+                  <MapLink className="bar-link" place={h}>
+                    {h.name}
+                  </MapLink>
+                )}
+                {h.mealDurationMinutes ? (
+                  <Tip icon="🍽️" label="meal stop" text={`Meal stop: about ${h.mealDurationMinutes} minutes to eat.`} />
+                ) : null}
+                {h.reminder && <Tip icon="🔔" label="reminder" text={h.reminder.text} />}
                 {h.swapped_from && <span className="was muted">instead of {h.swapped_from}</span>}
               </span>
               <span className="muted">{fmtTime(h.start, tz)}</span>

@@ -5,6 +5,7 @@ const STATUS = {
   pending_dnf: () => <span className="chip warn">Pending DNF</span>,
   dnf: (r) => <span className="chip danger">DNF {r.last_hole ? `after ${r.last_hole}` : ''}</span>,
   finished: () => <span className="chip gold">Finished</span>,
+  dq: (r) => <span className="chip danger">DQ · lost ball on {r.dq_hole}</span>,
 }
 
 export default function Board({ state, me }) {
@@ -52,6 +53,7 @@ function Scorecard({ row, current }) {
     return (
       <td key={h} className={rec.score < 0 ? 'under' : rec.score > 0 ? 'over' : ''}>
         {rec.score}
+        {rec.lost ? '🤮' : ''}
         {rec.admin_edited ? '*' : ''}
       </td>
     )
@@ -70,7 +72,9 @@ function Scorecard({ row, current }) {
     <div className="scorecard">
       {nine(1)}
       {nine(10)}
-      <div className="muted tiny">Faded 1 = not recorded (+1) · * = corrected by a course official</div>
+      <div className="muted tiny">
+        Faded 1 = not recorded (+1) · 🤮 = lost ball · * = corrected by a course official
+      </div>
     </div>
   )
 }

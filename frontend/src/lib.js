@@ -4,6 +4,7 @@ const TOKEN_KEY = 'bargolf.token'
 
 export const getToken = () => localStorage.getItem(TOKEN_KEY)
 export const clearToken = () => localStorage.removeItem(TOKEN_KEY)
+export const setToken = (t) => localStorage.setItem(TOKEN_KEY, t)
 
 // Sign-in links look like /join/<token> (player) or /view/<token> (read-only).
 // Save the token, then drop it from the address bar so it isn't shared by accident.

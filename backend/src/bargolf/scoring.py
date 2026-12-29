@@ -7,6 +7,10 @@ HOLES = 18
 BASE = 1  # every hole starts at +1
 POINTS = {"beers": -1, "shots": -2, "waters": 1, "food": 1}
 FIELDS = tuple(POINTS)
+MEAL_FREE = ("waters", "food")  # no penalty for these at a meal stop, so they aren't recorded
+# A lost ball (puke) wipes the hole back to +1. A player who leaves that hole still over even
+# (0) is disqualified.
+LOST = "lost"
 
 
 @dataclass
@@ -66,12 +70,25 @@ def player_row(records: dict[int, dict], event: EventState) -> dict:
         status = "pending_dnf" if missing_recent else "playing"
 
     score = sum(hole_score(records.get(h)) for h in range(1, through + 1))
-    return {"score": score, "thru": through, "status": status, "last_hole": last}
+    row = {"score": score, "thru": through, "status": status, "last_hole": last}
+    dq = disqualified_on(records, event)
+    if dq:
+        row |= {"status": "dq", "dq_hole": dq}
+    return row
+
+
+def disqualified_on(records: dict[int, dict], event: EventState) -> int | None:
+    """The first hole the player lost their ball on and left still over even, if any."""
+    for h in sorted(records):
+        rec = records[h]
+        if rec.get(LOST) and closed_at(h, event) and hole_score(rec) > 0:
+            return h
+    return None
 
 
 def leaderboard(players: list[dict], records: dict[str, dict[int, dict]], event: EventState):
-    """Rank players by score (lowest wins, ties share a rank). DNF and pending DNF go last,
-    unranked."""
+    """Rank players by score (lowest wins, ties share a rank). DQ, DNF and pending DNF go
+    last, unranked."""
     rows = []
     for p in players:
         row = {
@@ -82,7 +99,7 @@ def leaderboard(players: list[dict], records: dict[str, dict[int, dict]], event:
         rows.append(row)
 
     def out(r):
-        return r["status"] in ("dnf", "pending_dnf")
+        return r["status"] in ("dq", "dnf", "pending_dnf")
 
     rows.sort(key=lambda r: (out(r), r["score"], r["name"].lower()))
     rank, prev = 0, None

@@ -4,11 +4,13 @@ Items:
   pk=EVENT          sk=STATE      current_hole, started {hole: iso}, finished_at
   pk=PLAYER#<id>    sk=PROFILE    name, is_admin, token, created_at, last_seen,
                                   share_location, location {lat, lon, accuracy, at, near_hole,
-                                  dist_m}, looked_up {by, at, result}
-  pk=PLAYER#<id>    sk=HOLE#07    beers, shots, waters, food, updated_at, updated_by, admin_edited
+                                  dist_m}, looked_up {by, at, result},
+                                  pending + join_msg (asked to join; waiting for an admin)
+  pk=PLAYER#<id>    sk=HOLE#07    beers, shots, waters, food, lost, updated_at, updated_by,
+                                  admin_edited
   pk=TOKEN#<token>  sk=TOKEN      kind (player|viewer), player_id
   pk=VIEWER         sk=LINK       token
-  pk=MSG            sk=<iso>#<id> text, author, created_at
+  pk=MSG            sk=<iso>#<id> text, author, created_at, admins_only
   pk=COURSE         sk=SWAPS      swaps {"7": {name, address, latitude, longitude,
                                   startTimeLocal, by, at}} (admin bar swaps during the event)
 """
@@ -21,7 +23,7 @@ from decimal import Decimal
 import boto3
 from botocore.exceptions import ClientError
 
-from .scoring import FIELDS, EventState
+from .scoring import FIELDS, HOLES, LOST, EventState
 
 
 class Conflict(Exception):
@@ -70,7 +72,7 @@ class Store:
                 if sk == "PROFILE":
                     players.append(_player_from_item(it))
                 elif sk.startswith("HOLE#"):
-                    rec = {f: int(it.get(f, 0)) for f in FIELDS}
+                    rec = {f: int(it.get(f, 0)) for f in (*FIELDS, LOST)}
                     rec["admin_edited"] = bool(it.get("admin_edited", False))
                     records.setdefault(pid, {})[int(sk.removeprefix("HOLE#"))] = rec
         players.sort(key=lambda p: p["name"].lower())
@@ -98,7 +100,8 @@ class Store:
 
     # ---- players & links ---------------------------------------------------
 
-    def add_player(self, name: str, is_admin: bool = False) -> dict:
+    def add_player(self, name: str, is_admin: bool = False, join_msg: str | None = None) -> dict:
+        """join_msg marks a self-registered player as pending until an admin approves them."""
         pid, token = uuid.uuid4().hex[:12], _new_token()
         profile = {
             "pk": f"PLAYER#{pid}",
@@ -108,6 +111,8 @@ class Store:
             "token": token,
             "created_at": _iso(now()),
         }
+        if join_msg:
+            profile |= {"pending": True, "join_msg": join_msg}
         self.client.transact_write_items(
             TransactItems=[
                 {"Put": {"TableName": self.name, "Item": profile}},
@@ -115,6 +120,25 @@ class Store:
             ]
         )
         return _player_from_item(profile)
+
+    def approve_player(self, player_id: str) -> None:
+        try:
+            self.table.update_item(
+                Key={"pk": f"PLAYER#{player_id}", "sk": "PROFILE"},
+                UpdateExpression="REMOVE pending, join_msg",
+                ConditionExpression="attribute_exists(pk)",
+            )
+        except ClientError as e:
+            _raise_conflict(e)
+
+    def remove_player(self, player: dict) -> None:
+        """The profile, every hole record and the sign-in link, in one go."""
+        pk = f"PLAYER#{player['id']}"
+        keys = [_token_key(player["token"]), {"pk": pk, "sk": "PROFILE"}]
+        keys += [{"pk": pk, "sk": f"HOLE#{h:02d}"} for h in range(1, HOLES + 1)]
+        self.client.transact_write_items(
+            TransactItems=[{"Delete": {"TableName": self.name, "Key": k}} for k in keys]
+        )
 
     def set_admin(self, player_id: str, is_admin: bool) -> None:
         try:
@@ -250,11 +274,13 @@ class Store:
 
     # ---- messages ------------------------------------------------------------
 
-    def add_message(self, text: str, author: str) -> dict:
+    def add_message(self, text: str, author: str, admins_only: bool = False) -> dict:
         t = now()
         # Microseconds in the key keep messages sent in the same second in order.
         sk = f"{t.isoformat(timespec='microseconds')}#{uuid.uuid4().hex[:8]}"
         item = {"pk": "MSG", "sk": sk, "text": text, "author": author, "created_at": _iso(t)}
+        if admins_only:
+            item["admins_only"] = True
         self.table.put_item(Item=item)
         return _message_from_item(item)
 
@@ -266,10 +292,17 @@ class Store:
     def adjust(
         self, player_id: str, hole: int, field: str | None, delta: int, by: str, admin_edit: bool
     ):
-        """Check in (field None) or add delta to one count. Atomic, never below zero."""
-        names = {f"#{f}": f for f in FIELDS}
+        """Check in (field None) or add delta to one count. Atomic, never below zero.
+        Adding a lost ball also zeroes the drink and food counts (the hole goes back to +1);
+        taking one away only clears the flag."""
+        names = {f"#{f}": f for f in (*FIELDS, LOST)}
         values = {":z": 0, ":t": _iso(now()), ":by": by}
-        sets = [f"#{f} = if_not_exists(#{f}, :z)" for f in FIELDS if f != field]
+        wipe = field == LOST and delta > 0
+        sets = [
+            f"#{f} = :z" if wipe and f != LOST else f"#{f} = if_not_exists(#{f}, :z)"
+            for f in (*FIELDS, LOST)
+            if f != field
+        ]
         sets += ["updated_at = :t", "updated_by = :by"]
         condition = None
         if field:
@@ -341,6 +374,8 @@ def _player_from_item(it: dict) -> dict:
         "share_location": bool(it.get("share_location", False)),
         "location": _plain(it["location"]) if it.get("location") else None,
         "looked_up": it.get("looked_up"),
+        "pending": bool(it.get("pending", False)),
+        "join_msg": it.get("join_msg"),
     }
 
 
@@ -350,6 +385,7 @@ def _message_from_item(it: dict) -> dict:
         "text": it["text"],
         "author": it["author"],
         "created_at": it["created_at"],
+        "admins_only": bool(it.get("admins_only", False)),
     }
 
 

@@ -83,3 +83,28 @@ def test_locking():
     assert can_edit(2, ev, moved_on + timedelta(hours=5), 10, admin=True)
     assert not can_edit(4, ev, moved_on, 10, admin=True)  # not started yet
     assert not can_edit(1, EventState(), T0, 10, admin=True)
+
+
+def test_lost_ball_disqualifies_if_still_over_even_when_the_hole_closes():
+    lost = {**rec(), "lost": 1}  # back to +1 after losing the ball
+    recovered = {**rec(beers=1), "lost": 1}  # then finished a beer: even
+    recs = {
+        "a": {1: rec(beers=1), 2: rec(beers=1)},
+        "sick": {1: rec(beers=1), 2: lost},
+        "ok": {1: rec(beers=1), 2: recovered},
+    }
+    # still on hole 2: a warning, not a DQ yet
+    by = {r["player_id"]: r for r in leaderboard(players("a", "sick", "ok"), recs, event_at(2))}
+    assert by["sick"]["status"] == "playing"
+    # the round moves on: sick is out, ok is fine
+    rows = leaderboard(players("a", "sick", "ok"), recs, event_at(3))
+    by = {r["player_id"]: r for r in rows}
+    assert by["sick"]["status"] == "dq" and by["sick"]["dq_hole"] == 2
+    assert by["sick"]["rank"] is None and rows[-1]["player_id"] == "sick"
+    assert by["ok"]["status"] == "playing" and by["ok"]["rank"] is not None
+    # a lost ball on the last hole counts once the round is finished
+    recs["ok"][18] = lost
+    assert (
+        leaderboard(players("ok"), {"ok": recs["ok"]}, event_at(18, finished=True))[0]["status"]
+        == "dq"
+    )
