@@ -10,7 +10,7 @@ export default function Settings({ me, schedule, geo, gpsOn, toggleGps, toggleSh
         <section className="card hole-card center">
           <div className="big-emoji">❄️⛳🍺</div>
           <h2>Welcome, {me.name}!</h2>
-          <p>Choose your settings below, then tap Done. You can change them anytime on this tab.</p>
+          <p>Walk times and Find me start on. Change anything below, then tap Done. You can come back to this tab anytime.</p>
         </section>
       )}
       <LocationSettings

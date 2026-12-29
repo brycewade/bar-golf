@@ -20,6 +20,7 @@ import {
 const POLL_MS = 10000
 const GPS_KEY = 'bargolf.gps'
 const DISMISSED_KEY = 'bargolf.dismissed'
+const FINDME_KEY = 'bargolf.findme' // set once this phone has flipped Find me itself
 const REPORT_EVERY_MS = 60000
 const REPORT_MOVED_M = 50
 
@@ -93,8 +94,27 @@ export default function App({ signedInVia }) {
     localStorage.setItem(GPS_KEY, gpsOn ? 'off' : 'on')
     setGpsOn(!gpsOn)
   }
-  const toggleSharing = () =>
+  const toggleSharing = () => {
+    localStorage.setItem(FINDME_KEY, sharing ? 'off' : 'on')
     act('PUT', '/me/sharing', { enabled: !sharing }).catch(() => {})
+  }
+
+  // A new player (from a QR code or link, or let in after asking to join) starts with walk
+  // times and Find me on, unless this phone already switched them itself.
+  const fresh = useRef(signedInVia === 'join')
+  const joined = () => (fresh.current = true)
+  const ready = !!state?.me && !state.me.pending
+  useEffect(() => {
+    if (!fresh.current || !ready) return
+    fresh.current = false
+    if (localStorage.getItem(GPS_KEY) === null) {
+      localStorage.setItem(GPS_KEY, 'on')
+      setGpsOn(true)
+    }
+    if (localStorage.getItem(FINDME_KEY) === null && !sharing) {
+      act('PUT', '/me/sharing', { enabled: true }).catch(() => {})
+    }
+  }, [ready, sharing, act])
 
   // Logging out forgets this phone's link and, if Find me is on, turns it off (which deletes
   // the stored spot), since the app won't be sending any more updates.
@@ -119,7 +139,15 @@ export default function App({ signedInVia }) {
     wasPending.current = pending
   }, [pending])
 
-  if (signedOut) return <SignedOut onJoined={() => setSignedOut(false)} />
+  if (signedOut)
+    return (
+      <SignedOut
+        onJoined={() => {
+          joined()
+          setSignedOut(false)
+        }}
+      />
+    )
   if (!state) return <Shell><p className="muted center pad">{error || 'Loading…'}</p></Shell>
 
   // Someone waiting to be let in sees what a spectator sees.
@@ -145,7 +173,15 @@ export default function App({ signedInVia }) {
         <Messages messages={state.messages} tz={schedule.timeZone} />
         {me?.looked_up && <LookedUp lookup={me.looked_up} tz={schedule.timeZone} logout={logout} />}
         {state.me?.pending && <Waiting name={state.me.name} />}
-        {!state.me && tab === 'now' && <AskToJoin onJoined={refresh} collapsed />}
+        {!state.me && tab === 'now' && (
+          <AskToJoin
+            onJoined={() => {
+              joined()
+              refresh()
+            }}
+            collapsed
+          />
+        )}
         {tab === 'now' && <Now {...ctx} />}
         {tab === 'board' && <Board {...ctx} />}
         {tab === 'rules' && <Rules />}

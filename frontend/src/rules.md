@@ -58,7 +58,7 @@ Tap **+** on **🤮 Lost ball** when it happens, then **+** again for the drink 
 
 - Course officials can send everyone a message. It pops up at the top of the app.
 - If someone asks "did we lose you?", a course official can look up when your app was last open. You'll get a privacy notice saying who checked and whether your location was shared.
-- If you turn on **Find me if I get lost** on the Settings tab, that lookup also shows where you last had the app open. Only your latest spot is kept, only within half a mile of a course bar, and it's deleted after the event. Turn it off anytime.
+- **Find me if I get lost** starts on when you first sign in. While it's on, that lookup also shows where you last had the app open. Only your latest spot is kept, only within half a mile of a course bar, and it's deleted after the event. Turn it off anytime on the Settings tab.
 - Done golfing? Tap **Log out** on the Settings tab. That also turns off Find me.
 
 ## Starting late, skipping, and DNF
