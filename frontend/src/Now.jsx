@@ -140,11 +140,25 @@ function WhereAmI({ pos, next }) {
   )
 }
 
+// Reminder text can link a word, markdown style: "Call your [mommy](https://...)?"
+function withLinks(text) {
+  return text.split(/(\[[^\]]+\]\([^)\s]+\))/).map((part, i) => {
+    const m = part.match(/^\[([^\]]+)\]\(([^)\s]+)\)$/)
+    return m ? (
+      <a key={i} href={m[2]} target="_blank" rel="noreferrer">
+        {m[1]}
+      </a>
+    ) : (
+      part
+    )
+  })
+}
+
 function Reminder({ reminder }) {
   return (
     <div className="reminder card">
       <div>
-        🔔 <strong>Reminder:</strong> {reminder.text}
+        🔔 <strong>Reminder:</strong> {withLinks(reminder.text)}
       </div>
       <div className="row wrap">
         {reminder.links.map((l) => (
@@ -195,7 +209,7 @@ function Tip({ icon, label, text }) {
       <button className="bell" aria-label={`Show ${label}`} aria-expanded={open} onClick={() => setOpen(!open)}>
         {icon}
       </button>
-      {open && <span className="was muted">{text}</span>}
+      {open && <span className="was muted">{withLinks(text)}</span>}
     </>
   )
 }

@@ -215,7 +215,7 @@
       "geocodeMatch": "12 S Dubuque St, Iowa City, IA 52240-3901, United States (PointAddress)",
       "startTimeLocal": "23:45",
       "reminder": {
-        "text": "We're nearing the end, you should be thinking about how you are getting home. Do you need to call your mommy?",
+        "text": "The end is near, you need to get home. Call your [mommy](https://m.uber.com/ul/?action=setPickup&pickup=my_location)?",
         "links": []
       }
     },
