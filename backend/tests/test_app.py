@@ -429,7 +429,7 @@ def test_ask_to_watch(env, admin):
     # waiting: only a note, no leaderboard
     assert call(env, "GET", "/api/state", mom)[1].keys() == {"now", "waiting_to_watch"}
     assert call(env, "POST", "/api/scores", mom, {"hole": 1})[0] == 403
-    asked = "Mom wants to watch. Approve or deny on the Admin tab."
+    asked = "Mom wants to follow the scores. Approve or deny on the Admin tab."
     assert call(env, "GET", "/api/state", admin)[1]["messages"][0]["text"] == asked
     assert call(env, "GET", "/api/state", sally)[1]["messages"] == []  # officials only
     reqs = call(env, "GET", "/api/admin/players", admin)[1]["watch_requests"]

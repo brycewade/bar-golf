@@ -386,7 +386,7 @@ function AskToJoin({ onJoined, collapsed, watch }) {
   if (!open) {
     return (
       <button className="btn ghost block" onClick={() => setOpen(true)}>
-        {watch ? '👀 I like to watch' : '⛳ Playing today? Ask to join'}
+        {watch ? '📊 Not playing? Follow the scores' : '⛳ You a playa? Ask to join'}
       </button>
     )
   }
@@ -404,10 +404,10 @@ function AskToJoin({ onJoined, collapsed, watch }) {
   }
   return (
     <section className="card">
-      <h3>{watch ? 'I like to watch' : 'Ask to join'}</h3>
+      <h3>{watch ? 'Follow the scores' : 'Ask to join'}</h3>
       <p className="muted small">
         {watch
-          ? "Follow the leaderboard from home. A course official has to let you in, so tell them who's asking."
+          ? "Ask for access to the live leaderboard. A course official has to approve it, so tell them who's asking."
           : 'A course official has to let you in. Use the name your group knows you by.'}
       </p>
       <form className="row" onSubmit={submit}>
@@ -431,11 +431,11 @@ function AskToJoin({ onJoined, collapsed, watch }) {
 function Waiting({ name, watching }) {
   return (
     <section className="card center">
-      <div className="big-emoji">{watching ? '👀' : '⏳'}</div>
+      <div className="big-emoji">{watching ? '📊' : '⏳'}</div>
       <h2>Thanks, {name}!</h2>
       <p>
         {watching
-          ? "A course official will let you in shortly. The leaderboard shows up here as soon as they do; this page updates on its own."
+          ? "A course official will approve your request shortly. The leaderboard shows up here as soon as they do; this page updates on its own."
           : 'A course official will let you in shortly. This page updates on its own.'}
       </p>
       {!watching && <p className="muted small">Meanwhile you can follow the leaderboard and read the rules.</p>}

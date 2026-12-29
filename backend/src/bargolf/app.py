@@ -424,7 +424,9 @@ def ask_to_watch(req: Request):
     if sum(w["pending"] for w in store().watchers()) >= MAX_PENDING:
         raise HttpError(429, "Lots of people are waiting. Ask someone for the spectator link.")
     msg = store().add_message(
-        f"{name} wants to watch. Approve or deny on the Admin tab.", name, admins_only=True
+        f"{name} wants to follow the scores. Approve or deny on the Admin tab.",
+        name,
+        admins_only=True,
     )
     return {"token": store().add_watcher(name, msg["id"])["token"]}
 

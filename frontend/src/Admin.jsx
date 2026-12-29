@@ -453,7 +453,7 @@ function JoinRequests({ waiting, watchers, act, run, reload }) {
   if (!waiting.length && !watchers.length) return null
   const requests = [
     ...waiting.map((p) => ({ ...p, path: `/admin/players/${p.id}`, what: 'to play' })),
-    ...watchers.map((w) => ({ ...w, path: `/admin/watchers/${w.id}`, what: 'to watch' })),
+    ...watchers.map((w) => ({ ...w, path: `/admin/watchers/${w.id}`, what: 'to follow the scores' })),
   ]
   const approve = (p) => run(() => act('POST', `${p.path}/approve`).then(reload))
   const deny = (p) =>
