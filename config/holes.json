@@ -213,7 +213,11 @@
       "latitude": 41.66078,
       "longitude": -91.5328,
       "geocodeMatch": "12 S Dubuque St, Iowa City, IA 52240-3901, United States (PointAddress)",
-      "startTimeLocal": "23:45"
+      "startTimeLocal": "23:45",
+      "reminder": {
+        "text": "We're nearing the end, you should be thinking about how you are getting home. Do you need to call your mommy?",
+        "links": []
+      }
     },
     {
       "hole": 18,
