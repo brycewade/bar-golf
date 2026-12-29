@@ -386,7 +386,7 @@ function AskToJoin({ onJoined, collapsed, watch }) {
   if (!open) {
     return (
       <button className="btn ghost block" onClick={() => setOpen(true)}>
-        {watch ? '📊 Not playing? Follow the scores' : '⛳ You a playa? Ask to join'}
+        {watch ? '📊 Not playing? Follow the scores' : '⛳ Ready to get teed up? Ask to join'}
       </button>
     )
   }
